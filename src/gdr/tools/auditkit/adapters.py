@@ -1,3 +1,4 @@
+"""Structure adapters: fingerprint JSON-like records and extract per-field metrics."""
 from __future__ import annotations
 
 import math

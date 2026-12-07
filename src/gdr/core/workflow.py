@@ -1,3 +1,4 @@
+"""RunSession: one run = timestamped dir + manifest (git, params, steps, metrics, artifacts) + log."""
 from __future__ import annotations
 
 import contextlib

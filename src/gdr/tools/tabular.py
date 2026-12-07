@@ -1,3 +1,4 @@
+"""Tabular data (pyarrow): read/write, sentinel cleaning, column profiling, schema casting, dedup."""
 from __future__ import annotations
 
 import ast

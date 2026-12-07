@@ -1,3 +1,4 @@
+"""MecePartition: classify items into mutually exclusive, collectively exhaustive buckets."""
 from __future__ import annotations
 
 from collections import Counter

@@ -1,3 +1,4 @@
+"""Audit contracts: DomainSpec, case/skip rules, invariants, gate policy, quarantine envelope."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence

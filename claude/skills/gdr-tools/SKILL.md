@@ -1,14 +1,27 @@
 ---
 name: gdr-tools
-description: Use when inspecting data files (csv, parquet, jsonl, json, npy, feather), notebooks (.ipynb), large logs or unfamiliar directories, or when verifying Python changes (lint, types, tests). Provides `gdr peek` (bounded previews) and `gdr check` (ruff + pyright + pytest, failures only).
+description: Use when orienting in unfamiliar code, before writing a helper script, when inspecting data files (csv, parquet, jsonl, json, npy, feather), notebooks or large logs, or when verifying Python changes. Provides `gdr map` (code outline), `gdr scripts` (existing helpers), `gdr peek` (bounded previews) and `gdr check` (ruff + pyright + pytest, failures only).
 ---
 
 # gdr tools
 
-Both commands run in the project's Python env. If `gdr` is not on PATH, use `python -m gdr ...`
+All commands run in the project's Python env. If `gdr` is not on PATH, use `python -m gdr ...`
 with the env's interpreter. If gdr is not installed there: `python -m pip install -e <path-to-gdr>` (ask first).
 
-Other commands (`gdr --help` lists all, one line each): `export --compact` (codebase signature/linkage map),
+## gdr map [PATH] — outline before opening files
+
+Per file: one-line module doc, classes/functions with `L<line>` numbers and one-line docs, `imports:` and
+`used by:` (with symbol names). Private names hidden (`--private`). Capped at 12k chars.
+- `gdr map src/pkg/` — one package; `gdr map --symbol load_data` — only files defining/matching it.
+- Then Read with offset/limit at the line numbers instead of whole files.
+
+## gdr scripts — reuse before writing
+
+Lists `scripts/*.py` with their one-line docstring and CLI style (`[run_cli]`, `[argparse]`...), plus gdr commands.
+`--grep date` filters, `--verbose` adds signatures. Run it before writing any helper or verification script;
+extend an existing one if it fits. New reusable scripts get a one-line module docstring.
+
+Other commands (`gdr --help` lists all, one line each): `export --compact` (full linkage graph to a file),
 `table profile|sanitize|cast|dedup`, `audit ...`, `runs` / `inspect` / `diff` / `logs` / `replay` (recorded runs).
 
 ## gdr peek PATH — look before you load

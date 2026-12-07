@@ -29,13 +29,26 @@ The plugin is installed once per machine, from inside Claude Code:
 |---|---|
 | `gdr peek PATH` | Capped preview of csv/parquet/jsonl/json/npy/ipynb/logs/dirs; `--stats` for a column profile |
 | `gdr check` | ruff + pyright + pytest in this env, in parallel; prints failures only |
-| `gdr export --compact` | Codebase map: signatures and import/impact graph |
+| `gdr map [PATH]` | Code outline: symbols with line numbers, one-line docs, imports / used-by |
+| `gdr scripts` | The project's `scripts/` and gdr commands, one line each |
+| `gdr export --compact` | Full signature and import/impact graph, written to a file |
 | `gdr runs` / `inspect` / `diff` / `logs` / `replay` | Browse, compare and re-run recorded runs in `outputs/` |
 | `gdr table profile\|sanitize\|cast\|dedup` | Tabular cleaning (needs `[tabular]`) |
 | `gdr audit ...` | Rule-based data audits with quarantine and drift checks |
-| `gdr init` / `doctor` | Scaffold a workspace / show root, git and env info |
+| `gdr init [--claude]` / `doctor` | Scaffold a workspace and/or Claude Code project files / show root, git and env info |
 
 `gdr-table`, `gdr-audit` and `gdr-export` still work but are deprecated; they will be removed in 0.3.
+
+## Use it in a project
+
+```bash
+cd my-project
+python -m gdr init --claude            # CLAUDE.md, .claude/settings.json, .claude/rules/ (profile: --profile minimal|lib|data)
+```
+
+This writes a short CLAUDE.md with TODOs for you to fill in. It also writes settings that allow the
+read-only gdr commands and enable the plugin, plus rules that load only when Claude touches matching
+files. Existing files are never overwritten unless you pass `--force`.
 
 ## Run provenance in 15 lines
 

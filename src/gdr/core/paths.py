@@ -1,3 +1,4 @@
+"""Project root detection, outputs/ layout, run discovery and manifest/artifact lookup."""
 from __future__ import annotations
 
 import json

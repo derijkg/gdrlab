@@ -1,3 +1,4 @@
+"""Reproducibility: git metadata, environment snapshot, seeding of random/numpy/torch."""
 from __future__ import annotations
 
 import importlib.metadata

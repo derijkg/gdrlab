@@ -1,3 +1,4 @@
+"""Logging setup: per-run log files, console handler, quiet noisy third-party loggers."""
 from __future__ import annotations
 
 import logging

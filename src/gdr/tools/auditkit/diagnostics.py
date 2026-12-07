@@ -1,3 +1,4 @@
+"""Render audit reports and shadow diffs as markdown."""
 from __future__ import annotations
 
 import json
