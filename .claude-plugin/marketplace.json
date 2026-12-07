@@ -1,0 +1,11 @@
+{
+  "name": "gdr",
+  "owner": { "name": "GeranDesk" },
+  "plugins": [
+    {
+      "name": "gdr",
+      "source": "./claude",
+      "description": "Token-saving tools, guard hooks, skills and agents that pair with the gdr Python package."
+    }
+  ]
+}

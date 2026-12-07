@@ -1,0 +1,135 @@
+"""PreToolUse guard: redirect token-expensive reads of data/binary files to `gdr peek`.
+
+Stdlib only. Fails open: any internal error lets the tool call through.
+Blocks by exiting 2 with the reason on stderr (shown to Claude).
+Bypass: set env GDR_GUARD=off, or (for text files) Read with an explicit limit.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import sys
+from pathlib import Path
+
+BINARY_PEEKABLE = frozenset({'.parquet', '.pq', '.feather', '.arrow', '.ipc', '.npy', '.npz'})
+BINARY_OTHER = frozenset({
+    '.pkl', '.pickle', '.joblib', '.pt', '.pth', '.ckpt', '.safetensors', '.onnx', '.h5', '.hdf5',
+    '.xlsx', '.xls', '.sqlite', '.db', '.duckdb', '.zip', '.gz', '.bz2', '.xz', '.tar', '.7z',
+})
+TABULAR_TEXT = frozenset({'.csv', '.tsv', '.tab', '.jsonl', '.ndjson'})
+BULK_TEXT = frozenset({'.json', '.log', '.txt', '.xml'})
+TABULAR_LIMIT = 64 * 1024
+BULK_LIMIT = 256 * 1024
+NOTEBOOK_LIMIT = 128 * 1024
+DUMP_COMMANDS = frozenset({'cat', 'less', 'more', 'type', 'bat', 'get-content', 'gc'})
+SEGMENT_SPLIT = re.compile(r'\|\||&&|[|;\n]')
+
+
+def _size(path: Path) -> int | None:
+    try:
+        return path.stat().st_size if path.is_file() else None
+    except OSError:
+        return None
+
+
+def _mb(n: int) -> str:
+    return f'{n / 1024 / 1024:.1f} MB' if n >= 1024 * 1024 else f'{n / 1024:.0f} KB'
+
+
+def _peek_hint(path: str) -> str:
+    return f'Use: gdr peek "{path}"  (or: python -m gdr peek ...; add --stats for a column profile)'
+
+
+def check_read(file_path: str, limit: object, cwd: Path) -> str | None:
+    path = Path(file_path)
+    if not path.is_absolute():
+        path = cwd / path
+    ext = path.suffix.lower()
+    size = _size(path)
+    if size is None:
+        return None
+    if ext in BINARY_PEEKABLE:
+        return f'Blocked Read of binary {ext} file {file_path} ({_mb(size)}). {_peek_hint(file_path)}'
+    if ext in BINARY_OTHER:
+        return f'Blocked Read of binary {ext} file {file_path} ({_mb(size)}): raw bytes are useless tokens. Inspect it with the appropriate library in a short script.'
+    if limit:
+        return None
+    if ext in TABULAR_TEXT and size > TABULAR_LIMIT:
+        return f'Blocked full Read of {file_path} ({_mb(size)}). {_peek_hint(file_path)}  Or Read with offset/limit for specific lines.'
+    if ext == '.ipynb' and size > NOTEBOOK_LIMIT:
+        return f'Blocked Read of large notebook {file_path} ({_mb(size)}, mostly outputs). Use: gdr peek "{file_path}" [--outputs] [--n 40]'
+    if ext in BULK_TEXT and size > BULK_LIMIT:
+        hint = f'Use: gdr peek "{file_path}" (json skeleton)' if ext == '.json' else f'Use: gdr peek "{file_path}" --tail --n 80, or Grep'
+        return f'Blocked full Read of {file_path} ({_mb(size)}). {hint}  Or Read with offset/limit.'
+    return None
+
+
+def _tokens(segment: str) -> list[str]:
+    try:
+        return shlex.split(segment, posix=True)
+    except ValueError:
+        return segment.split()
+
+
+def check_bash(command: str, cwd: Path) -> str | None:
+    for segment in SEGMENT_SPLIT.split(command):
+        toks = _tokens(segment.strip())
+        if not toks:
+            continue
+        prog = Path(toks[0]).name.lower().removesuffix('.exe')
+        is_dump = prog in DUMP_COMMANDS
+        is_headtail = prog in ('head', 'tail')
+        if not (is_dump or is_headtail):
+            continue
+        for tok in toks[1:]:
+            if tok.startswith('-'):
+                continue
+            path = Path(tok)
+            ext = path.suffix.lower()
+            if ext in BINARY_PEEKABLE:
+                return f'Blocked `{prog}` on binary {ext} file {tok}. {_peek_hint(tok)}'
+            if ext in BINARY_OTHER:
+                return f'Blocked `{prog}` on binary {ext} file {tok}: raw bytes are useless tokens.'
+            if not is_dump:
+                continue
+            size = _size(path if path.is_absolute() else cwd / path)
+            if size is None:
+                continue
+            limit = TABULAR_LIMIT if ext in TABULAR_TEXT else NOTEBOOK_LIMIT if ext == '.ipynb' else BULK_LIMIT
+            if size > limit:
+                return f'Blocked `{prog}` of {tok} ({_mb(size)}). {_peek_hint(tok)}  Or use head/tail/grep.'
+    return None
+
+
+def evaluate(payload: dict[str, object]) -> str | None:
+    tool = payload.get('tool_name')
+    tool_input = payload.get('tool_input') or {}
+    if not isinstance(tool_input, dict):
+        return None
+    cwd = Path(str(payload.get('cwd') or os.getcwd()))
+    if tool == 'Read' and tool_input.get('file_path'):
+        return check_read(str(tool_input['file_path']), tool_input.get('limit'), cwd)
+    if tool == 'Bash' and tool_input.get('command'):
+        return check_bash(str(tool_input['command']), cwd)
+    return None
+
+
+def main() -> int:
+    if os.environ.get('GDR_GUARD', '').lower() in ('off', '0', 'false'):
+        return 0
+    try:
+        payload = json.load(sys.stdin)
+        reason = evaluate(payload)
+    except Exception as exc:  # noqa: BLE001 - fail open: a broken guard must never block work
+        print(f'gdr guard skipped: {type(exc).__name__}: {exc}', file=sys.stderr)
+        return 0
+    if reason:
+        print(f'[gdr guard] {reason}', file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

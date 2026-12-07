@@ -15,6 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 tabular = ["pyarrow>=15"]
 all = ["gdr[tabular]"]
+dev = ["gdr[tabular]", "numpy", "pytest>=8", "ruff", "pyright"]
 
 [project.scripts]
 gdr = "gdr.main:main"
@@ -24,3 +25,15 @@ gdr-export = "gdr.tools.export:cli"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 160
+target-version = "py310"
+
+[tool.pyright]
+include = ["src", "tests", "claude/hooks"]
+pythonVersion = "3.10"
