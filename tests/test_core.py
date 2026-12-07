@@ -79,6 +79,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_run_session_manifest_steps_artifacts(project: Path) -> None:
+    out: Path | None = None
     with RunSession('job', params={'p': 1}, skip_git=True, skip_env=True, console=False) as run:
         assert current_run() is run
         with run.step('work'):
@@ -92,7 +93,7 @@ def test_run_session_manifest_steps_artifacts(project: Path) -> None:
     assert manifest['metrics'] == {'m': {'acc': 0.9}}
     assert list_runs('job') == [run.out_dir]
     assert latest_run_dir('job') == run.out_dir
-    assert latest_artifact('job', 'res') == out.resolve()
+    assert out is not None and latest_artifact('job', 'res') == out.resolve()
     assert (run.out_dir / 'job.log').is_file()
 
 

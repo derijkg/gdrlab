@@ -137,7 +137,7 @@ def load_manifest(run_dir: Path | str) -> dict[str, Any]:
         raise FileNotFoundError(f'No manifest.json found in {path.parent}')
     data = json.loads(path.read_text(encoding='utf-8'))
     if not isinstance(data, dict):
-        raise ValueError(f'Invalid manifest.json format in {path}')
+        raise ValueError(f'Invalid manifest.json format in {path}')  # noqa: TRY004 - malformed file, not a caller type error
     return data
 
 

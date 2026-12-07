@@ -9,10 +9,11 @@ import shlex
 import shutil
 import sys
 import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Mapping, Protocol, Sequence, runtime_checkable
+from typing import Any, Protocol, TypeGuard, runtime_checkable
 
 from ..config import load_config_file
 from ..repro import git_metadata as _git_metadata
@@ -56,7 +57,7 @@ class CliHook(Protocol):
         ...
 
 
-def _is_single_callable(target: Any) -> bool:
+def _is_single_callable(target: Any) -> TypeGuard[Callable[..., Any]]:
     return inspect.isfunction(target) or inspect.ismethod(target) or isinstance(target, functools.partial)
 
 
@@ -347,7 +348,7 @@ def auto_cli(
         for hook in reversed(started_hooks):
             try:
                 hook.on_error(ctx, exc_obj)
-            except Exception as hook_exc:
+            except Exception as hook_exc:  # noqa: BLE001 - one failing hook must not mask the original error
                 print(f'Warning: CliHook.on_error failed: {hook_exc}', file=sys.stderr)
 
     try:

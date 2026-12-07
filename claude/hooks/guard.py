@@ -122,7 +122,7 @@ def main() -> int:
     try:
         payload = json.load(sys.stdin)
         reason = evaluate(payload)
-    except Exception as exc:  # noqa: BLE001 - fail open: a broken guard must never block work
+    except Exception as exc:
         print(f'gdr guard skipped: {type(exc).__name__}: {exc}', file=sys.stderr)
         return 0
     if reason:

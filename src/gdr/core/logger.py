@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import logging
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Callable, Iterable, Optional
 
 from .paths import default_run_name, outputs_dir
 
@@ -29,8 +29,8 @@ def _default_output_dir() -> Path:
 
 def get_logger(
     name: str,
-    log_dir: Optional[Path] = None,
-    filename: Optional[str] = None,
+    log_dir: Path | None = None,
+    filename: str | None = None,
     level: int = logging.INFO,
     console: bool = True,
     mode: str = 'a',

@@ -8,6 +8,9 @@ description: Use when inspecting data files (csv, parquet, jsonl, json, npy, fea
 Both commands run in the project's Python env. If `gdr` is not on PATH, use `python -m gdr ...`
 with the env's interpreter. If gdr is not installed there: `python -m pip install -e <path-to-gdr>` (ask first).
 
+Other commands (`gdr --help` lists all, one line each): `export --compact` (codebase signature/linkage map),
+`table profile|sanitize|cast|dedup`, `audit ...`, `runs` / `inspect` / `diff` / `logs` / `replay` (recorded runs).
+
 ## gdr peek PATH — look before you load
 
 Bounded output (default cap 8000 chars). Never loads a whole file unless `--stats`.

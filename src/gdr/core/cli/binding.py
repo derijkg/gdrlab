@@ -5,8 +5,9 @@ import argparse
 import dataclasses
 import inspect
 import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping
+from typing import Any
 
 from ..config import ConfigError, UnknownConfigKeysError, dataclass_field_default, is_dataclass_type
 from .types import TypeSpec, ensure_resolved_annotation, format_type, get_type_hints_safe, resolve_type, unwrap_annotated
@@ -48,7 +49,7 @@ def _extract_param_docs(target: Callable[..., Any]) -> dict[str, str]:
                 break
             match = arg_pattern.match(line)
             if match:
-                current_param = match.group(1)
+                current_param = str(match.group(1))
                 param_docs[current_param] = match.group(2).strip()
             elif current_param and stripped:
                 param_docs[current_param] = f'{param_docs[current_param]} {stripped}'.strip()
@@ -362,6 +363,22 @@ def apply_post_conversions(kwargs: dict[str, Any], specs: dict[str, TypeSpec]) -
     return converted
 
 
+def _build_dataclass(
+    cls: type[Any],
+    data: dict[str, Any],
+    prefix: tuple[str, ...],
+    sub_plans: dict[tuple[str, ...], type[Any]],
+) -> Any:
+    built: dict[str, Any] = {}
+    for key, val in data.items():
+        sub_path = (*prefix, key)
+        if sub_path in sub_plans and isinstance(val, dict):
+            built[key] = _build_dataclass(sub_plans[sub_path], val, sub_path, sub_plans)
+        else:
+            built[key] = val
+    return cls(**built)
+
+
 def reconstruct_dataclasses(
     kwargs: dict[str, Any],
     dc_plans: dict[str, DataclassPlan],
@@ -379,20 +396,10 @@ def reconstruct_dataclasses(
                 cur = cur.setdefault(part, {})
             cur[path[-1]] = val
 
-        def _build(cls: type[Any], data: dict[str, Any], cur_prefix: tuple[str, ...]) -> Any:
-            built: dict[str, Any] = {}
-            for k, v in data.items():
-                sub_path = (*cur_prefix, k)
-                if sub_path in plan.sub_plans and isinstance(v, dict):
-                    built[k] = _build(plan.sub_plans[sub_path], v, sub_path)
-                else:
-                    built[k] = v
-            return cls(**built)
-
         out_key = (
             plan_dest[len(prefix_strip):]
             if prefix_strip and plan_dest.startswith(prefix_strip)
             else plan_dest
         )
-        result[out_key] = _build(plan.cls, nested, ())
+        result[out_key] = _build_dataclass(plan.cls, nested, (), plan.sub_plans)
     return result

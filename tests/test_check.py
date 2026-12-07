@@ -62,3 +62,8 @@ def test_pytest_long_failure_keeps_summary() -> None:
 def test_format_results_layout() -> None:
     res = parse_ruff(_proc(1, 'a.py:1:1: E1 x\n'), 40)
     assert format_results([res]) == 'ruff     FAIL  1 issue(s)\n  a.py:1:1: E1 x'
+
+
+def test_ruff_paths_normalized_to_posix() -> None:
+    res = parse_ruff(_proc(1, r'src\pkg\a.py:1:8: F401 x' + '\n' + r'C:\abs\b.py:2:1: E1 y' + '\n'), 40)
+    assert res.lines == ['src/pkg/a.py:1:8: F401 x', 'C:/abs/b.py:2:1: E1 y']

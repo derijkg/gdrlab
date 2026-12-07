@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import ast
 import json
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Annotated, Literal, Sequence
+from typing import Annotated, Literal
 
 from gdr.core.cli import auto_cli
 
@@ -159,8 +160,8 @@ def _clean_string_column(
 ) -> tuple[pa.ChunkedArray | pa.Array, int]:
     working = pc.utf8_trim_whitespace(col) if trim_whitespace else col
     lower = pc.utf8_lower(working)
-    mask = pc.fill_null(pc.is_in(lower, value_set=sentinel_array), False)
-    hits = int(pc.sum(mask).as_py() or 0)
+    mask = pc.fill_null(pc.is_in(lower, value_set=sentinel_array), pa.scalar(False))
+    hits = int(pc.sum(mask).as_py() or 0)  # pyright: ignore[reportArgumentType]  # stubs: sum accepts booleans
     if hits > 0:
         return (pc.if_else(mask, pa.scalar(None, type=field.type), working), hits)
     return (working, 0)
@@ -195,7 +196,7 @@ def sanitize_sentinels(
             continue
         col, field = _decode_string_like(col, field)
         if pa.types.is_floating(field.type):
-            nan_mask = pc.fill_null(pc.is_nan(col), False)
+            nan_mask = pc.fill_null(pc.is_nan(col), pa.scalar(False))
             if pc.any(nan_mask).as_py():
                 col = pc.if_else(nan_mask, pa.scalar(None, type=field.type), col)
         elif pa.types.is_string(field.type) or pa.types.is_large_string(field.type):
@@ -222,6 +223,29 @@ class ColumnProfile:
     blockers: tuple[str, ...] = ()
 
 
+_CAST_ERRORS = (pa.ArrowInvalid, pa.ArrowNotImplementedError, pa.ArrowTypeError)
+
+
+def _can_cast(arr: pa.ChunkedArray | pa.Array, target_type: pa.DataType) -> bool:
+    try:
+        pc.cast(arr, target_type)
+    except _CAST_ERRORS:
+        return False
+    return True
+
+
+def _parses_as_container(text: str) -> bool:
+    """True if `text` is a JSON or Python-literal dict/list."""
+    try:
+        return isinstance(json.loads(text), (dict, list))
+    except json.JSONDecodeError:
+        pass  # not JSON; try a Python literal (single quotes, True/None)
+    try:
+        return isinstance(ast.literal_eval(text), (dict, list))
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return False
+
+
 def _find_cast_blockers(
     arr: pa.ChunkedArray | pa.Array,
     target_type: pa.DataType,
@@ -234,18 +258,13 @@ def _find_cast_blockers(
     n = len(arr)
     for start in range(0, n, chunk_size):
         chunk = arr.slice(start, min(chunk_size, n - start))
-        try:
-            pc.cast(chunk, target_type)
+        if _can_cast(chunk, target_type):
             continue
-        except Exception:
-            pass
         for scalar in chunk:
             if not scalar.is_valid:
                 continue
             val = scalar.as_py()
-            try:
-                pc.cast(pa.array([val], type=arr.type), target_type)
-            except Exception:
+            if not _can_cast(pa.array([val], type=arr.type), target_type):
                 rep = repr(val)
                 if rep not in seen:
                     seen.add(rep)
@@ -266,15 +285,7 @@ def _json_sample_rate(arr: pa.ChunkedArray | pa.Array, sample_size: int = 200) -
         sampled += 1
         s = val.strip()
         if (s.startswith('{') and s.endswith('}')) or (s.startswith('[') and s.endswith(']')):
-            try:
-                if isinstance(json.loads(s), (dict, list)):
-                    hits += 1
-            except Exception:
-                try:
-                    if isinstance(ast.literal_eval(s), (dict, list)):
-                        hits += 1
-                except Exception:
-                    pass
+            hits += _parses_as_container(s)
     return round(hits / sampled, 3) if sampled else 0.0
 
 
@@ -311,7 +322,7 @@ def profile_table(table: pa.Table, *, sentinels: Sequence[str] = DEFAULT_SENTINE
                 suggested = 'all_null'
             else:
                 n_unique = int(pc.count_distinct(clean).as_py() or 0)
-                lengths = pc.utf8_length(clean)
+                lengths = pc.utf8_length(clean)  # pyright: ignore[reportCallIssue, reportArgumentType]  # stubs lack ChunkedArray overload
                 avg_len = round(float(pc.mean(lengths).as_py() or 0.0), 1)
                 max_len = int(pc.max(lengths).as_py() or 0)
                 json_rate = _json_sample_rate(clean)
@@ -336,17 +347,15 @@ def profile_table(table: pa.Table, *, sentinels: Sequence[str] = DEFAULT_SENTINE
                             ('date32', pa.date32()),
                             ('timestamp[us]', pa.timestamp('us')),
                         ):
-                            try:
-                                pc.cast(clean, target)
-                                if label in ('int64', 'float64') and bool(
-                                    pc.any(pc.match_substring_regex(clean, '^0[0-9]')).as_py()
-                                ):
-                                    suggested = 'string (leading-zero preserved)'
-                                else:
-                                    suggested = label
-                                break
-                            except Exception:
+                            if not _can_cast(clean, target):
                                 continue
+                            if label in ('int64', 'float64') and bool(
+                                pc.any(pc.match_substring_regex(clean, '^0[0-9]')).as_py()
+                            ):
+                                suggested = 'string (leading-zero preserved)'
+                            else:
+                                suggested = label
+                            break
                         else:
                             suggested = 'string'
                             blockers = _find_cast_blockers(clean, pa.float64())
@@ -434,7 +443,7 @@ def deduplicate_table(
         keep = temp.group_by(list(keys)).aggregate([(idx_col, 'min')]).column(idx_min_col)
         return table.take(pc.take(keep, pc.sort_indices(keep)))
 
-    valid_mask: pa.ChunkedArray | None = None
+    valid_mask: pa.ChunkedArray | pa.BooleanArray | None = None
     for k in keys:
         nn = pc.is_valid(table.column(k))
         valid_mask = nn if valid_mask is None else pc.and_(valid_mask, nn)

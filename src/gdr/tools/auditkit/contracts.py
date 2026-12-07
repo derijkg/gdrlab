@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Generic, Protocol, Sequence, TypeVar
+from typing import Any, Generic, Protocol, TypeVar
 
 RawT = TypeVar('RawT')
 PrepT = TypeVar('PrepT')
@@ -54,13 +55,17 @@ class StructureAdapter(Protocol[RawT]):
         ...
 
 
+def _identity(x: Any) -> Any:
+    return x
+
+
 @dataclass(frozen=True)
 class DomainSpec(Generic[RawT, PrepT]):
     name: str
     version: str
     adapter: StructureAdapter[RawT]
     case_rules: Sequence[CaseRule[PrepT, Any]]
-    prepare: Callable[[RawT], PrepT] = lambda x: x
+    prepare: Callable[[RawT], PrepT] = _identity
     skip_rules: Sequence[SkipRule[PrepT]] = ()
     exception_reasons: dict[type[Exception], str] = field(default_factory=dict)
     partitions: dict[str, Any] = field(default_factory=dict)

@@ -9,10 +9,11 @@ import inspect
 import json
 import types
 import typing
+from collections.abc import Callable, Sequence
 from collections.abc import Sequence as AbcSequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any
 
 
 class InvalidEnumChoiceError(ValueError):
@@ -100,7 +101,7 @@ def get_type_hints_safe(obj: Any) -> tuple[dict[str, Any], Exception | None]:
     target = obj.func if isinstance(obj, functools.partial) else obj
     try:
         return (typing.get_type_hints(target, include_extras=True), None)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - returned and reported by ensure_resolved_annotation
         return ({}, exc)
 
 

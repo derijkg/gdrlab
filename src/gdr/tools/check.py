@@ -43,8 +43,16 @@ def _cap(lines: list[str], max_lines: int) -> list[str]:
     return lines[:max_lines] + [f'... {len(lines) - max_lines} more lines']
 
 
+def _posix_path_prefix(line: str) -> str:
+    path, sep, rest = line.partition(':')
+    if len(path) == 1 and rest[:1] in ('\\', '/'):  # drive letter, e.g. C:\x.py:1:2: ...
+        drive_rest, sep2, tail = rest.partition(':')
+        return f'{path}:{drive_rest.replace(chr(92), "/")}{sep2}{tail}'
+    return path.replace('\\', '/') + sep + rest
+
+
 def parse_ruff(proc: subprocess.CompletedProcess[str], max_lines: int) -> ToolResult:
-    issues = [ln for ln in proc.stdout.splitlines() if _RUFF_ISSUE.match(ln)]
+    issues = [_posix_path_prefix(ln) for ln in proc.stdout.splitlines() if _RUFF_ISSUE.match(ln)]
     if proc.returncode == 0:
         return ToolResult('ruff', 'ok', 'clean')
     if proc.returncode == 1 and issues:

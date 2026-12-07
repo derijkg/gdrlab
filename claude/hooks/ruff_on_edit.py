@@ -52,7 +52,7 @@ def main() -> int:
             [*ruff, 'check', '--output-format=concise', '--quiet', '--select', os.environ.get('GDR_RUFF_SELECT', DEFAULT_SELECT), str(file_path)],
             cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace', check=False, timeout=25,
         )
-    except Exception as exc:  # noqa: BLE001 - fail open
+    except Exception as exc:
         print(f'gdr ruff hook skipped: {type(exc).__name__}: {exc}', file=sys.stderr)
         return 0
     if proc.returncode == 1 and proc.stdout.strip():

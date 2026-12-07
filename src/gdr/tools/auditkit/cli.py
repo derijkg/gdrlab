@@ -7,9 +7,10 @@ import json
 import math
 import sys
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
-from typing import Annotated, Any, Iterable, Literal
+from typing import Annotated, Any, Literal
 
 from gdr.core.cli import auto_cli
 from gdr.core.workflow import RunSession, active_session
@@ -50,6 +51,8 @@ def _load_spec_module(spec_ref: str) -> tuple[Any, DomainSpec[Any, Any]]:
     domain_spec = getattr(module, attr_name)
     if callable(domain_spec) and not isinstance(domain_spec, DomainSpec):
         domain_spec = domain_spec()
+    if not isinstance(domain_spec, DomainSpec):
+        raise TypeError(f'{path}:{attr_name} must be a DomainSpec or a factory returning one, got {type(domain_spec).__name__}')
     return (module, domain_spec)
 
 
@@ -91,7 +94,7 @@ def run(
     baseline: Annotated[str | None, "Baseline profile.json path or 'latest' for drift checks"] = None,
     limit: Annotated[int | None, 'Limit number of evaluated records'] = None,
     max_quarantine_rate: Annotated[float | None, 'Override policy.max_quarantine_rate'] = None,
-    policy: GatePolicy = GatePolicy(),
+    policy: GatePolicy = GatePolicy(),  # noqa: B008 - frozen dataclass; auto_cli reads defaults from it
     save_valid: Annotated[bool, 'Write accepted records to valid.jsonl or valid.parquet'] = False,
     valid_format: Annotated[Literal['jsonl', 'parquet'], 'Output format for --save-valid'] = 'jsonl',
     strict_gate: Annotated[bool, 'Raise RuntimeError and exit non-zero on gate failure'] = False,

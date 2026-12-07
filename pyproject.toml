@@ -15,7 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 tabular = ["pyarrow>=15"]
 all = ["gdr[tabular]"]
-dev = ["gdr[tabular]", "numpy", "pytest>=8", "ruff", "pyright"]
+dev = ["gdr[tabular]", "numpy", "pytest>=8", "ruff", "pyright", "pyarrow-stubs"]
 
 [project.scripts]
 gdr = "gdr.main:main"
@@ -34,6 +34,16 @@ addopts = "-p no:cacheprovider"
 [tool.ruff]
 line-length = 160
 target-version = "py310"
+
+[tool.ruff.lint]
+# typing.Self needs 3.11; gdr supports 3.10 without typing_extensions.
+ignore = ["PYI019", "PYI034"]
+
+[tool.ruff.lint.per-file-ignores]
+# Rule callables are user code: any exception becomes a quarantine record with its message.
+"src/gdr/tools/auditkit/engine.py" = ["BLE001"]
+# Hooks must fail open; tests use asserts and private helpers.
+"claude/hooks/*.py" = ["BLE001"]
 
 [tool.pyright]
 include = ["src", "tests", "claude/hooks"]

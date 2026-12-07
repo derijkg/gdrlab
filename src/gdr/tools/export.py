@@ -3,9 +3,10 @@ from __future__ import annotations
 import ast
 import json
 import re
+import sys
 from collections import deque
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TypeGuard
 
 from ..core.cli import auto_cli
 from ..core.paths import find_project_root
@@ -48,9 +49,7 @@ def is_excluded_dir(name: str, *, include_tests: bool = False, is_root_child: bo
         return True
     if is_root_child and name in ROOT_ONLY_EXCLUDE_DIRS:
         return True
-    if name.startswith(EXCLUDE_DIR_PREFIXES) or name.endswith(EXCLUDE_DIR_SUFFIXES):
-        return True
-    return False
+    return name.startswith(EXCLUDE_DIR_PREFIXES) or name.endswith(EXCLUDE_DIR_SUFFIXES)
 
 
 def is_excluded_file(name: str) -> bool:
@@ -135,30 +134,35 @@ def get_clean_function_args(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str
             default_node = node.args.defaults[idx - default_offset]
             try:
                 name += f'={ast.unparse(default_node)}'
-            except Exception:
-                pass
+            except (ValueError, TypeError, RecursionError):
+                name += '=...'
         arg_strs.append(name)
     if node.args.vararg:
         arg_strs.append(f'*{node.args.vararg.arg}')
     for idx, arg in enumerate(node.args.kwonlyargs):
         name = arg.arg
-        if idx < len(node.args.kw_defaults) and node.args.kw_defaults[idx] is not None:
+        kw_default = node.args.kw_defaults[idx] if idx < len(node.args.kw_defaults) else None
+        if kw_default is not None:
             try:
-                name += f'={ast.unparse(node.args.kw_defaults[idx])}'
-            except Exception:
-                pass
+                name += f'={ast.unparse(kw_default)}'
+            except (ValueError, TypeError, RecursionError):
+                name += '=...'
         arg_strs.append(name)
     if node.args.kwarg:
         arg_strs.append(f'**{node.args.kwarg.arg}')
     return ', '.join(arg_strs)
 
 
+def _is_constant_name(node: ast.expr) -> TypeGuard[ast.Name]:
+    return isinstance(node, ast.Name) and node.id.isupper() and node.id not in IGNORED_CONSTANTS
+
+
 def parse_compact_signatures(py_file: Path) -> dict[str, list]:
     try:
         source = py_file.read_text(encoding='utf-8')
         tree = ast.parse(source, filename=str(py_file))
-    except Exception:
-        return {'classes': [], 'functions': [], 'constants': []}
+    except (SyntaxError, ValueError, OSError):
+        return {'classes': [], 'functions': [], 'constants': []}  # reported by build_linkage
     classes = []
     functions = []
     constants = []
@@ -174,12 +178,9 @@ def parse_compact_signatures(py_file: Path) -> dict[str, list]:
             ]
             classes.append({'name': node.name, 'bases': bases_str, 'methods': methods})
         elif isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name) and target.id.isupper() and target.id not in IGNORED_CONSTANTS:
-                    constants.append(target.id)
-        elif isinstance(node, ast.AnnAssign):
-            if isinstance(node.target, ast.Name) and node.target.id.isupper() and node.target.id not in IGNORED_CONSTANTS:
-                constants.append(node.target.id)
+            constants += [t.id for t in node.targets if _is_constant_name(t)]
+        elif isinstance(node, ast.AnnAssign) and _is_constant_name(node.target):
+            constants.append(node.target.id)
     return {'classes': classes, 'functions': functions, 'constants': sorted(set(constants))}
 
 
@@ -194,7 +195,8 @@ def _build_init_reexport_map(
             continue
         try:
             tree = ast.parse(py_file.read_text(encoding='utf-8'), filename=str(py_file))
-        except Exception:
+        except (SyntaxError, ValueError, OSError) as exc:
+            print(f'warning: skipped re-exports of {py_file}: {type(exc).__name__}: {exc}', file=sys.stderr)
             continue
         sym_map: dict[str, Path] = {}
         for node in ast.walk(tree):
@@ -232,7 +234,8 @@ def build_linkage_graph(root_dir: Path, all_py_files: list[Path]):
             continue
         try:
             tree = ast.parse(py_file.read_text(encoding='utf-8'), filename=str(py_file))
-        except Exception:
+        except (SyntaxError, ValueError, OSError) as exc:
+            print(f'warning: skipped imports of {py_file}: {type(exc).__name__}: {exc}', file=sys.stderr)
             continue
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -316,11 +319,7 @@ def resolve_section_files_via_graph(
             continue
         if p.suffix == '.py':
             sig = signatures.get(p, {})
-            if any(query_lower in cls['name'].lower() for cls in sig.get('classes', [])):
-                seed_files.add(p)
-            elif any(query_lower in fn['name'].lower() for fn in sig.get('functions', [])):
-                seed_files.add(p)
-            elif any(query_lower in const.lower() for const in sig.get('constants', [])):
+            if any(query_lower in cls['name'].lower() for cls in sig.get('classes', [])) or any(query_lower in fn['name'].lower() for fn in sig.get('functions', [])) or any(query_lower in const.lower() for const in sig.get('constants', [])):
                 seed_files.add(p)
     if not seed_files:
         raise ExportError(f'No files or defined symbols matched query: {query!r}')
@@ -491,7 +490,7 @@ def clean_python_code(code: str, strip_comments: bool = True) -> str:
         transformed = DocstringStripper().visit(tree)
         ast.fix_missing_locations(transformed)
         return ast.unparse(transformed)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError):
         return compress_whitespace(code)
 
 
@@ -650,7 +649,7 @@ def export_codebase(
                         if path.suffix == '.py'
                         else compress_whitespace(raw_code)
                     )
-                except Exception as exc:
+                except (OSError, ValueError) as exc:
                     content = f'Error reading file: {exc}'
                 out.write(f'    <file path="{rel_path}">\n')
                 out.write(content)
@@ -685,7 +684,7 @@ def export_codebase(
                         if path.suffix == '.py'
                         else compress_whitespace(raw_code)
                     )
-                except Exception as exc:
+                except (OSError, ValueError) as exc:
                     content = f'Error reading file: {exc}'
                 fence = '````' if '```' in content else '```'
                 out.write(f'### `{rel_path}`\n{fence}{lang}\n{content}\n{fence}\n\n')

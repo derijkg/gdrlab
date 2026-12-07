@@ -265,10 +265,8 @@ def _peek_parquet(path: Path, n: int, max_cols: int) -> list[str]:
         total: int | None = 0
         for rg in range(meta.num_row_groups):
             stats = meta.row_group(rg).column(ci).statistics
-            if stats is None or not stats.has_null_count or total is None:
-                total = None
-                continue
-            total += stats.null_count
+            count = stats.null_count if stats is not None and getattr(stats, 'has_null_count', False) else None
+            total = None if total is None or count is None else total + count
         nulls[name] = total
     lines.append('schema (name: type  nulls):')
     for field in list(schema)[:max_cols * 2]:

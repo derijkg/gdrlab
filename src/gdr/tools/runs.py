@@ -51,9 +51,9 @@ def _display_status(manifest: dict[str, Any]) -> str:
     pid = manifest.get('pid')
     host = manifest.get('hostname')
     cur_host = platform.node() or None
-    if isinstance(pid, int) and not isinstance(pid, bool) and (host is None or host == cur_host):
-        if not _is_pid_alive(pid):
-            return 'stale'
+    same_host = host is None or host == cur_host
+    if isinstance(pid, int) and not isinstance(pid, bool) and same_host and not _is_pid_alive(pid):
+        return 'stale'
     return status
 
 
@@ -193,7 +193,7 @@ def replay(
     rec_sha, rec_dirty = (manifest.get('git_commit'), manifest.get('git_dirty'))
     if cur_sha != rec_sha or cur_dirty != rec_dirty:
         print(f'Warning: git state differs (recorded={rec_sha} dirty={rec_dirty}, current={cur_sha} dirty={cur_dirty})')
-    print(f"Command: {cmd or shlex.join(argv)}")
+    print(f"Command: {cmd or shlex.join(argv or [])}")
     if execute:
         exec_args = list(argv) if isinstance(argv, list) and argv else shlex.split(str(cmd), posix=os.name != 'nt')
         subprocess.run(exec_args, check=True)
