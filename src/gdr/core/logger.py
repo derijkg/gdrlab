@@ -1,8 +1,10 @@
 from __future__ import annotations
+
 import logging
 import sys
 from pathlib import Path
 from typing import Callable, Iterable, Optional
+
 from .paths import default_run_name, outputs_dir
 
 FILE_LOG_FORMAT = '%(asctime)s [%(levelname)s] %(name)s: %(message)s'

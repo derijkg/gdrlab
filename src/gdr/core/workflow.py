@@ -19,7 +19,8 @@ from typing import Any, Callable, Iterable, Iterator, Sequence
 from .cli import CliHook, RunContext, auto_cli, json_default
 from .logger import DEFAULT_QUIET_LOGGERS, RunLogScope
 from .paths import outputs_dir
-from .repro import collect_environment, git_metadata as _git_metadata, seed_everything
+from .repro import collect_environment, seed_everything
+from .repro import git_metadata as _git_metadata
 
 
 class NoActiveRunError(RuntimeError):

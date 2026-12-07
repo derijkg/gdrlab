@@ -24,3 +24,27 @@ def test_top_level_help_lists_commands() -> None:
     assert proc.returncode == 0
     for cmd in COMMANDS:
         assert cmd in proc.stdout
+
+
+@pytest.mark.parametrize('group', ['table', 'audit'])
+def test_group_help(group: str) -> None:
+    proc = _gdr(group, '--help')
+    assert proc.returncode == 0, proc.stderr
+    assert f'gdr {group}' in proc.stdout
+
+
+def test_unknown_command_exits_2() -> None:
+    proc = _gdr('nope')
+    assert proc.returncode == 2 and 'unknown command' in proc.stderr
+
+
+def test_commands_load_lazily() -> None:
+    code = (
+        'import sys\n'
+        'from gdr.main import main\n'
+        'try:\n    main(["peek", "--help"])\nexcept SystemExit:\n    pass\n'
+        'heavy = [m for m in ("gdr.tools.export", "gdr.tools.tabular", "gdr.tools.auditkit", "pyarrow") if m in sys.modules]\n'
+        'print("HEAVY", heavy)\n'
+    )
+    proc = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=False)
+    assert 'HEAVY []' in proc.stdout, proc.stdout + proc.stderr

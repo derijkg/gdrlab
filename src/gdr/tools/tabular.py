@@ -4,9 +4,9 @@ import ast
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Annotated, Any, Literal, Sequence
+from typing import Annotated, Literal, Sequence
 
-from gdr.cli import auto_cli
+from gdr.core.cli import auto_cli
 
 try:
     import pyarrow as pa
@@ -535,8 +535,8 @@ def dedup(
     print(f'Deduplicated {tbl.num_rows} -> {deduped.num_rows} rows -> {written}')
 
 
-def main() -> None:
-    auto_cli([profile, sanitize, cast, dedup], prog='gdr-table')
+def main(argv: list[str] | None = None, prog: str = 'gdr table') -> None:
+    auto_cli([profile, sanitize, cast, dedup], prog=prog, argv=argv)
 
 
 if __name__ == '__main__':

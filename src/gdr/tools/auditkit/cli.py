@@ -11,8 +11,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any, Iterable, Literal
 
-from gdr.cli import auto_cli
-from gdr.workflow import RunSession, active_session
+from gdr.core.cli import auto_cli
+from gdr.core.workflow import RunSession, active_session
 
 from .contracts import DomainSpec, GatePolicy
 from .engine import RunProfile, compare_profiles
@@ -231,8 +231,8 @@ def inspect_item(
     raise KeyError(f'record_id {item_id!r} not found in {quarantine_file}')
 
 
-def main() -> None:
-    auto_cli([run, shadow, drift, triage, inspect_item], prog='gdr-audit')
+def main(argv: list[str] | None = None, prog: str = 'gdr audit') -> None:
+    auto_cli([run, shadow, drift, triage, inspect_item], prog=prog, argv=argv)
 
 
 if __name__ == '__main__':

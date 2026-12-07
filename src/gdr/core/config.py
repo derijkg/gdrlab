@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import enum
 import json
+
 try:
     import tomllib
 except ModuleNotFoundError:

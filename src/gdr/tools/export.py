@@ -7,8 +7,8 @@ from collections import deque
 from pathlib import Path
 from typing import Annotated, Literal
 
-from ..cli import auto_cli
-from ..paths import find_project_root
+from ..core.cli import auto_cli
+from ..core.paths import find_project_root
 
 
 class ExportError(ValueError):

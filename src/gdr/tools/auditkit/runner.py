@@ -9,10 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Literal
 
-from gdr.cli import json_default
-from gdr.logger import get_logger
-from gdr.paths import latest_artifact, outputs_dir
-from gdr.workflow import active_session
+from gdr.core.cli import json_default
+from gdr.core.logger import get_logger
+from gdr.core.paths import latest_artifact, outputs_dir
+from gdr.core.workflow import active_session
 
 from .contracts import DomainSpec, GatePolicy
 from .diagnostics import render_diagnostics_markdown, write_shadow_markdown

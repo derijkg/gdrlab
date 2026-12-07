@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gdr"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lightweight workspace, CLI, config, pathing, and run provenance toolkit."
 requires-python = ">=3.10"
 dependencies = [
@@ -19,6 +19,7 @@ dev = ["gdr[tabular]", "numpy", "pytest>=8", "ruff", "pyright"]
 
 [project.scripts]
 gdr = "gdr.main:main"
+# Deprecated aliases (use `gdr table|audit|export`); remove in 0.3.
 gdr-audit = "gdr.tools.auditkit.cli:main"
 gdr-table = "gdr.tools.tabular:main"
 gdr-export = "gdr.tools.export:cli"
