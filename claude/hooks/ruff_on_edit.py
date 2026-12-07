@@ -1,27 +1,66 @@
 """PostToolUse: run `ruff check` (no fixes) on an edited .py file and report issues to Claude.
 
-Only real-error rules by default (E9 syntax, F pyflakes: undefined names, unused imports...),
-so legacy style debt does not nag on every edit. Override with env GDR_RUFF_SELECT (e.g. "ALL" or "E,F,B").
+Only real-error rules by default (E9 syntax, F pyflakes: undefined names...), so legacy style debt
+does not nag on every edit. F401/F841 (unused import/variable) are ignored: they fire mid-way through
+multi-step edits; `gdr check` still catches them. Override with env GDR_RUFF_SELECT (e.g. "ALL")
+and GDR_RUFF_IGNORE (empty string = ignore nothing).
 
-Stdlib only. Looks for ruff on PATH, then in the active conda env ($CONDA_PREFIX),
-then in the interpreter running this hook. Silent if ruff is not found or the file is clean.
+Stdlib only. Looks for ruff at $GDR_RUFF (absolute path), then on PATH (absolute entries only,
+never the working directory), then in the active conda env ($CONDA_PREFIX), then in the
+interpreter running this hook. Silent if ruff is not found or the file is clean.
 """
 from __future__ import annotations
 
 import importlib.util
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 MAX_LINES = 20
 DEFAULT_SELECT = 'E9,F'
+DEFAULT_IGNORE = 'F401,F841'
 
 
-def find_ruff() -> list[str] | None:
-    exe = shutil.which('ruff')
+RUFF_NAMES = ('ruff.exe',) if os.name == 'nt' else ('ruff',)
+
+
+def _on_path(cwd: Path) -> str | None:
+    """Find ruff on PATH using absolute entries only, never the working directory.
+
+    shutil.which on Windows searches the current directory first, which would run a
+    ruff.exe/.bat planted in an untrusted repo. Only .exe is accepted on Windows.
+    """
+    try:
+        here = cwd.resolve()
+    except OSError:
+        return None
+    for entry in os.environ.get('PATH', '').split(os.pathsep):
+        if not entry or not os.path.isabs(entry):
+            continue
+        try:
+            folder = Path(entry).resolve()
+        except OSError:
+            continue
+        if folder == here:
+            continue
+        for name in RUFF_NAMES:
+            candidate = folder / name
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
+def find_ruff(cwd: Path) -> list[str] | None:
+    explicit = os.environ.get('GDR_RUFF')
+    if explicit:
+        path = Path(explicit)
+        if not path.is_absolute() or not path.is_file():
+            print(f'gdr ruff hook: GDR_RUFF={explicit!r} is not an absolute path to a file; ignoring it', file=sys.stderr)
+        else:
+            return [str(path)]
+    exe = _on_path(cwd)
     if exe:
         return [exe]
     prefix = os.environ.get('CONDA_PREFIX') or os.environ.get('VIRTUAL_ENV')
@@ -38,18 +77,24 @@ def find_ruff() -> list[str] | None:
     return None
 
 
+def _ignore_args() -> list[str]:
+    ignore = os.environ.get('GDR_RUFF_IGNORE', DEFAULT_IGNORE)
+    return ['--ignore', ignore] if ignore else []
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
         file_path = (payload.get('tool_input') or {}).get('file_path', '')
         if not str(file_path).endswith(('.py', '.pyi')):
             return 0
-        ruff = find_ruff()
+        cwd = payload.get('cwd') or os.getcwd()
+        ruff = find_ruff(Path(cwd))
         if ruff is None:
             return 0
-        cwd = payload.get('cwd') or os.getcwd()
         proc = subprocess.run(
-            [*ruff, 'check', '--output-format=concise', '--quiet', '--select', os.environ.get('GDR_RUFF_SELECT', DEFAULT_SELECT), str(file_path)],
+            [*ruff, 'check', '--output-format=concise', '--quiet', '--select', os.environ.get('GDR_RUFF_SELECT', DEFAULT_SELECT),
+             *_ignore_args(), str(file_path)],
             cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace', check=False, timeout=25,
         )
     except Exception as exc:
