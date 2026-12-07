@@ -27,6 +27,9 @@ gdr-export = "gdr.tools.export:cli"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"gdr.templates" = ["claude/*.md", "claude/rules/*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"

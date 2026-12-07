@@ -1,3 +1,4 @@
+"""Run a DomainSpec over files or tables and write report, profile, quarantine and valid outputs."""
 from __future__ import annotations
 
 import csv

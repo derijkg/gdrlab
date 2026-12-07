@@ -1,3 +1,4 @@
+"""Export codebase source or its signature/import graph (with blast radius) as LLM context."""
 from __future__ import annotations
 
 import ast
@@ -6,7 +7,7 @@ import re
 import sys
 from collections import deque
 from pathlib import Path
-from typing import Annotated, Literal, TypeGuard
+from typing import Annotated, Any, Literal, TypeGuard
 
 from ..core.cli import auto_cli
 from ..core.paths import find_project_root
@@ -96,7 +97,10 @@ def resolve_import_path(
     current_file: Path,
     root_dir: Path,
     module_map: dict[str, Path],
+    *,
+    exact: bool = False,
 ) -> Path | None:
+    """Resolve an import to a project file. `exact` disables the fallback to a parent module."""
     mod_name, level = import_entry
     if level > 0:
         current_dir = current_file.parent
@@ -112,6 +116,8 @@ def resolve_import_path(
         return None
     if mod_name in module_map:
         return module_map[mod_name]
+    if exact:
+        return None
     parts = mod_name.split('.')
     while len(parts) > 1:
         parts.pop()
@@ -157,31 +163,38 @@ def _is_constant_name(node: ast.expr) -> TypeGuard[ast.Name]:
     return isinstance(node, ast.Name) and node.id.isupper() and node.id not in IGNORED_CONSTANTS
 
 
-def parse_compact_signatures(py_file: Path) -> dict[str, list]:
+def _first_doc_line(node: ast.AST) -> str:
+    if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+        return ''
+    doc = ast.get_docstring(node, clean=True) or ''
+    return doc.strip().splitlines()[0].strip() if doc.strip() else ''
+
+
+def parse_compact_signatures(py_file: Path) -> dict[str, Any]:
     try:
         source = py_file.read_text(encoding='utf-8')
         tree = ast.parse(source, filename=str(py_file))
     except (SyntaxError, ValueError, OSError):
-        return {'classes': [], 'functions': [], 'constants': []}  # reported by build_linkage
+        return {'classes': [], 'functions': [], 'constants': [], 'module_doc': ''}  # reported by build_linkage
     classes = []
     functions = []
     constants = []
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            functions.append({'name': node.name, 'args': get_clean_function_args(node)})
+            functions.append({'name': node.name, 'args': get_clean_function_args(node), 'line': node.lineno, 'doc': _first_doc_line(node)})
         elif isinstance(node, ast.ClassDef):
             bases_str = ', '.join(ast.unparse(b) for b in node.bases) if node.bases else ''
             methods = [
-                {'name': sub.name, 'args': get_clean_function_args(sub)}
+                {'name': sub.name, 'args': get_clean_function_args(sub), 'line': sub.lineno, 'doc': _first_doc_line(sub)}
                 for sub in node.body
                 if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef))
             ]
-            classes.append({'name': node.name, 'bases': bases_str, 'methods': methods})
+            classes.append({'name': node.name, 'bases': bases_str, 'methods': methods, 'line': node.lineno, 'doc': _first_doc_line(node)})
         elif isinstance(node, ast.Assign):
             constants += [t.id for t in node.targets if _is_constant_name(t)]
         elif isinstance(node, ast.AnnAssign) and _is_constant_name(node.target):
             constants.append(node.target.id)
-    return {'classes': classes, 'functions': functions, 'constants': sorted(set(constants))}
+    return {'classes': classes, 'functions': functions, 'constants': sorted(set(constants)), 'module_doc': _first_doc_line(tree)}
 
 
 def _build_init_reexport_map(
@@ -205,7 +218,7 @@ def _build_init_reexport_map(
                 level = node.level
                 for alias in node.names:
                     comb = f'{mod}.{alias.name}' if mod else alias.name
-                    target = resolve_import_path((comb, level), py_file, root_dir, module_map)
+                    target = resolve_import_path((comb, level), py_file, root_dir, module_map, exact=True)
                     if not target:
                         target = resolve_import_path((mod, level), py_file, root_dir, module_map)
                     if target and target != py_file and target.name != '__init__.py':
@@ -252,7 +265,7 @@ def build_linkage_graph(root_dir: Path, all_py_files: list[Path]):
                 level = node.level
                 for alias in node.names:
                     comb = f'{mod}.{alias.name}' if mod else alias.name
-                    target = resolve_import_path((comb, level), py_file, root_dir, module_map)
+                    target = resolve_import_path((comb, level), py_file, root_dir, module_map, exact=True)
                     if target:
                         sym_name = '*'
                     else:
@@ -309,6 +322,7 @@ def resolve_section_files_via_graph(
     reverse_deps: dict[Path, dict[Path, set[str]]],
     *,
     include_blast_radius: bool = True,
+    expand: bool = True,
 ) -> set[Path]:
     query_lower = query.lower()
     seed_files: set[Path] = set()
@@ -323,6 +337,8 @@ def resolve_section_files_via_graph(
                 seed_files.add(p)
     if not seed_files:
         raise ExportError(f'No files or defined symbols matched query: {query!r}')
+    if not expand:
+        return seed_files
     return _expand_graph(seed_files, forward_deps, reverse_deps, include_blast_radius=include_blast_radius)
 
 

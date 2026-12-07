@@ -1,3 +1,4 @@
+"""Streaming statistics: online mean/stdev, reservoir sampling, entropy and JS divergence."""
 from __future__ import annotations
 
 import math

@@ -1,3 +1,4 @@
+"""Load TOML/JSON/YAML/manifest configs and coerce mappings into (nested) dataclasses."""
 from __future__ import annotations
 
 import dataclasses

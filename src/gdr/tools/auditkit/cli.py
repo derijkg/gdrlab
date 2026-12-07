@@ -1,3 +1,4 @@
+"""`gdr audit` commands: run, shadow, drift, triage, inspect-item."""
 from __future__ import annotations
 
 import hashlib

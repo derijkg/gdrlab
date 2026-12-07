@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from ..core.paths import find_project_root
 from ..core.repro import collect_environment, git_metadata
@@ -50,9 +50,26 @@ def init(
     path: Annotated[Path, 'Target directory for the workspace'] = Path('.'),
     /,
     name: Annotated[str | None, 'Python package name under src/'] = None,
-    force: Annotated[bool, 'Overwrite starter example files if they already exist'] = False,
+    force: Annotated[bool, 'Overwrite existing starter / Claude files'] = False,
+    claude: Annotated[bool, 'Write Claude Code files: CLAUDE.md, .claude/settings.json, .claude/rules/'] = False,
+    workspace: Annotated[bool | None, 'Create workspace dirs and examples (default: on, off when --claude is given)'] = None,
+    profile: Annotated[Literal['minimal', 'lib', 'data'], 'Rules set for --claude: minimal=python, lib=+tests, data=+data/notebooks'] = 'data',
+    raw_data: Annotated[bool, 'Deny edits to data/raw/ even if it does not exist yet'] = False,
 ) -> None:
+    """Scaffold a gdr workspace and/or Claude Code project files. Existing files are kept unless --force."""
     root = path.resolve()
+    if workspace if workspace is not None else not claude:
+        _init_workspace(root, name=name, force=force)
+    if claude:
+        from .claude_init import scaffold_claude
+
+        for rel, action in scaffold_claude(root, profile=profile, raw_data=raw_data, force=force):
+            print(f'  {rel}: {action}')
+        print('Next: fill the TODOs in CLAUDE.md; in Claude Code run `/plugin install gdr@gdr` if the plugin is not installed yet.')
+
+
+def _init_workspace(root: Path, *, name: str | None, force: bool) -> None:
+    root.mkdir(parents=True, exist_ok=True)
     pkg_name = (name or root.name).replace('-', '_').lower()
     for rel in ('configs', 'data', 'scripts', f'src/{pkg_name}', 'tests', 'outputs'):
         (root / rel).mkdir(parents=True, exist_ok=True)

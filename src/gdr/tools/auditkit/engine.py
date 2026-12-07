@@ -1,3 +1,4 @@
+"""AuditEngine: classify records by case rules, check invariants, quarantine failures, profile buckets."""
 from __future__ import annotations
 
 import copy

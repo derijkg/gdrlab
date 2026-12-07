@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-COMMANDS = ['init', 'runs', 'inspect', 'diff', 'logs', 'replay', 'doctor', 'export', 'peek', 'check']
+COMMANDS = ['init', 'runs', 'inspect', 'diff', 'logs', 'replay', 'doctor', 'export', 'peek', 'check', 'map', 'scripts']
 
 
 def _gdr(*args: str) -> subprocess.CompletedProcess[str]:

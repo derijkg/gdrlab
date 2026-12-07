@@ -1,3 +1,4 @@
+"""auditkit: rule-based record audits with quarantine, gates, drift and shadow comparisons."""
 from __future__ import annotations
 
 import logging
