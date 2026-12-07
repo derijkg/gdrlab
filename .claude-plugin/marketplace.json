@@ -1,6 +1,9 @@
 {
   "name": "gdr",
-  "owner": { "name": "GeranDesk" },
+  "description": "Personal coding toolbench: the gdr plugin (token-saving tools, guard hooks, skills, agents).",
+  "owner": {
+    "name": "GeranDesk"
+  },
   "plugins": [
     {
       "name": "gdr",
