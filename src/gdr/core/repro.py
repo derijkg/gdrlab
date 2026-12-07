@@ -6,8 +6,9 @@ import platform
 import random
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from .paths import find_project_root
 
@@ -59,7 +60,7 @@ def git_metadata(*, cwd: Path | str | None = None) -> tuple[str | None, bool | N
             ).strip()
         )
         return (sha, dirty)
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return (None, None)
 
 
@@ -84,7 +85,7 @@ def seed_everything(
             pass
     if include_unloaded or 'torch' in sys.modules:
         try:
-            import torch
+            import torch  # pyright: ignore[reportMissingImports]  # optional
 
             torch.manual_seed(seed)
             if torch.cuda.is_available():
@@ -125,7 +126,7 @@ def collect_environment(
     }
     if probe_gpu or 'torch' in sys.modules:
         try:
-            import torch
+            import torch  # pyright: ignore[reportMissingImports]  # optional
 
             cuda_ok = bool(torch.cuda.is_available())
             gpu_info: dict[str, Any] = {
@@ -138,6 +139,6 @@ def collect_environment(
                     torch.cuda.get_device_name(i) for i in range(gpu_info['device_count'])
                 ]
             info['torch_gpu'] = gpu_info
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - optional GPU probe; error is recorded
             info['torch_gpu'] = {'error': f'{type(exc).__name__}: {exc}'}
     return info

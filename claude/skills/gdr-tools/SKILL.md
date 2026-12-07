@@ -1,0 +1,53 @@
+---
+name: gdr-tools
+description: Use when inspecting data files (csv, parquet, jsonl, json, npy, feather), notebooks (.ipynb), large logs or unfamiliar directories, or when verifying Python changes (lint, types, tests). Provides `gdr peek` (bounded previews) and `gdr check` (ruff + pyright + pytest, failures only).
+---
+
+# gdr tools
+
+Both commands run in the project's Python env. If `gdr` is not on PATH, use `python -m gdr ...`
+with the env's interpreter. If gdr is not installed there: `python -m pip install -e <path-to-gdr>` (ask first).
+
+Other commands (`gdr --help` lists all, one line each): `export --compact` (codebase signature/linkage map),
+`table profile|sanitize|cast|dedup`, `audit ...`, `runs` / `inspect` / `diff` / `logs` / `replay` (recorded runs).
+
+## gdr peek PATH — look before you load
+
+Bounded output (default cap 8000 chars). Never loads a whole file unless `--stats`.
+
+| Target | Shows |
+|---|---|
+| csv/tsv | row count, delimiter, header, first 5 rows |
+| parquet | schema, per-column null counts (from metadata), first rows (reads one batch) |
+| feather/arrow, npy/npz | schema or shapes/dtypes |
+| jsonl | line count, first rows as a table |
+| json | structural skeleton (keys, types, list lengths); `--n` sets depth |
+| ipynb | cells with first 15 source lines, output types, errors; `--outputs` adds text output |
+| text/log | first 30 lines with line numbers; `--tail` for the last lines |
+| directory | entries with sizes, counts by extension |
+
+Flags: `--n N` (rows/lines/depth), `--tail`, `--stats` (full-scan profile: type, suggested type,
+nulls, sentinel values like "n/a"/"onbekend", distinct), `--max-cols`, `--max-chars`.
+
+Prefer `gdr peek` over Read/cat for any data file, and before writing code that parses one.
+Use `--stats` before writing cleaning/casting code.
+
+## gdr check — verify in one call
+
+Runs ruff, pyright and pytest in parallel with the current interpreter; prints one status line per
+tool plus only the failing lines (`file:line:col: ...`). Exit 1 if anything fails.
+
+- `gdr check` — whole project
+- `gdr check --paths src/pkg/mod.py --no-pytest` — fast loop on one file
+- `gdr check --no-pyright --pytest-args "tests/test_x.py -k name"` — focused tests
+- `--fix` lets ruff apply safe fixes; `--warnings` includes pyright warnings.
+
+Run it after a batch of edits instead of separate ruff/pyright/pytest calls. On failure, read the
+root cause and change code before re-running.
+
+## Hooks shipped with this plugin
+
+- A guard blocks Read/cat of binary data files and of large csv/jsonl/json/log/ipynb files,
+  and tells you which `gdr peek` command to use instead. Reading text with an explicit `limit` is allowed.
+- After every edit to a .py file, ruff checks it for real errors (syntax, undefined names, unused
+  imports; env `GDR_RUFF_SELECT` widens this). Issues come back to you: fix them before moving on.

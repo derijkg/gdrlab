@@ -3,14 +3,17 @@ from __future__ import annotations
 import dataclasses
 import enum
 import json
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib
+import sys
 import types
 import typing
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib  # pyright: ignore[reportMissingImports]  # only installed on 3.10
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping, TypeVar
+from typing import Any, TypeVar
 
 T = TypeVar('T')
 
@@ -154,7 +157,7 @@ def dataclass_field_default(field_obj: dataclasses.Field[Any]) -> tuple[bool, An
 def coerce_dataclass(cls: type[T], values: Mapping[str, Any]) -> T:
     if not is_dataclass_type(cls):
         raise TypeError(f'{cls!r} is not a dataclass type.')
-    fields_by_name = {f.name: f for f in dataclasses.fields(cls)}
+    fields_by_name = {f.name: f for f in dataclasses.fields(typing.cast(Any, cls))}
     validate_config_keys(values, set(fields_by_name), source=cls.__name__)
     try:
         hints = typing.get_type_hints(cls, include_extras=True)

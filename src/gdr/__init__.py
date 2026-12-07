@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from .cli import InvalidEnumChoiceError, RunContext, UnresolvedAnnotationError, auto_cli
-from .config import (
+from .core.cli import InvalidEnumChoiceError, RunContext, UnresolvedAnnotationError, auto_cli
+from .core.config import (
     ConfigError,
     InvalidConfigValueError,
     UnknownConfigKeysError,
@@ -9,8 +9,8 @@ from .config import (
     coerce_dataclass,
     load_config_file,
 )
-from .logger import get_logger
-from .paths import (
+from .core.logger import get_logger
+from .core.paths import (
     find_project_root,
     latest_artifact,
     latest_run_dir,
@@ -19,8 +19,8 @@ from .paths import (
     outputs_dir,
     workspace_path,
 )
-from .repro import collect_environment, git_metadata, seed_everything
-from .workflow import (
+from .core.repro import collect_environment, git_metadata, seed_everything
+from .core.workflow import (
     NoActiveRunError,
     RunManifest,
     RunSession,

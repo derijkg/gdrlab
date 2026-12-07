@@ -1,6 +1,8 @@
 from __future__ import annotations
+
 from collections import Counter
-from typing import AbstractSet, Generic, TypeVar
+from collections.abc import Set as AbstractSet
+from typing import Generic, TypeVar
 
 T = TypeVar('T')
 

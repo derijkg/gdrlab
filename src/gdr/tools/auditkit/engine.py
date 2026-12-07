@@ -5,8 +5,9 @@ import json
 import math
 import random
 from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Generic, Iterable, Literal, Sequence
+from typing import Any, Generic, Literal
 
 from .contracts import (
     NO_MATCH,
@@ -423,7 +424,7 @@ class AuditEngine(Generic[RawT, PrepT]):
         *,
         valid_sink: Callable[[str, RawT, Any], None] | None = None,
         valid_record_sink: Callable[[str, str | int, RawT, Any], None] | None = None,
-        quarantine_sink: Callable[[QuarantineEnvelope], None] | None = None,
+        quarantine_sink: Callable[[QuarantineEnvelope], object] | None = None,
         collect_valid: bool = False,
         collect_quarantine: bool = True,
         id_fn: Callable[[RawT], str | int] | None = None,

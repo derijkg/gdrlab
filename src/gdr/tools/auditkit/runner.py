@@ -4,15 +4,16 @@ import csv
 import json
 import logging
 import uuid
+from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Literal
+from typing import Any, Literal
 
-from gdr.cli import json_default
-from gdr.logger import get_logger
-from gdr.paths import latest_artifact, outputs_dir
-from gdr.workflow import active_session
+from gdr.core.cli import json_default
+from gdr.core.logger import get_logger
+from gdr.core.paths import latest_artifact, outputs_dir
+from gdr.core.workflow import active_session
 
 from .contracts import DomainSpec, GatePolicy
 from .diagnostics import render_diagnostics_markdown, write_shadow_markdown
@@ -69,7 +70,7 @@ def load_records_from_path(data_path: Path, *, limit: int | None = None) -> Iter
                 elif isinstance(first_obj, list):
                     yield from first_obj
                 else:
-                    raise ValueError('JSON root must be a list of objects or JSONL.')
+                    raise ValueError('JSON root must be a list of objects or JSONL.')  # noqa: TRY004 - malformed file
         elif suffix in ('.parquet', '.pq'):
             try:
                 import pyarrow.parquet as pq

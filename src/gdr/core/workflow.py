@@ -11,15 +11,20 @@ import sys
 import tempfile
 import time
 import uuid
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Iterator, Sequence
+from types import TracebackType
+from typing import Any, TypeVar
 
 from .cli import CliHook, RunContext, auto_cli, json_default
 from .logger import DEFAULT_QUIET_LOGGERS, RunLogScope
 from .paths import outputs_dir
-from .repro import collect_environment, git_metadata as _git_metadata, seed_everything
+from .repro import collect_environment, seed_everything
+from .repro import git_metadata as _git_metadata
+
+_S = TypeVar('_S', bound='RunSession')
 
 
 class NoActiveRunError(RuntimeError):
@@ -249,7 +254,7 @@ class RunSession:
             _update_latest_symlink(self._parent_dir, self.out_dir)
         return path
 
-    def __enter__(self) -> RunSession:
+    def __enter__(self: _S) -> _S:
         self._t0 = time.perf_counter()
         log_path = self.out_dir / f'{self.name}.log'
         if self.capture_root_logging:
@@ -282,7 +287,9 @@ class RunSession:
         self.write_manifest()
         return self
 
-    def __exit__(self, exc_type: Any, exc: BaseException | None, tb: Any) -> bool:
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
+    ) -> bool:
         self.manifest.duration_s = round(time.perf_counter() - self._t0, 4)
         if exc is None:
             self.manifest.status = 'success'

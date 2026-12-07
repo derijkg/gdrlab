@@ -1,0 +1,14 @@
+{
+  "name": "gdr",
+  "description": "Personal coding toolbench: the gdr plugin (token-saving tools, guard hooks, skills, agents).",
+  "owner": {
+    "name": "GeranDesk"
+  },
+  "plugins": [
+    {
+      "name": "gdr",
+      "source": "./claude",
+      "description": "Token-saving tools, guard hooks, skills and agents that pair with the gdr Python package."
+    }
+  ]
+}

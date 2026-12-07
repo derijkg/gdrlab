@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Callable, Generic, Mapping, TypeVar
+from typing import Generic, TypeVar
 
 T = TypeVar('T')
 
@@ -16,17 +17,15 @@ class OnlineStats:
     min_val: float = math.inf
     max_val: float = -math.inf
 
-    def update(self, value: float | int) -> None:
+    def update(self, value: float) -> None:
         if isinstance(value, bool):
             return
         x = float(value)
         if not math.isfinite(x):
             return
         self.count += 1
-        if x < self.min_val:
-            self.min_val = x
-        if x > self.max_val:
-            self.max_val = x
+        self.min_val = min(self.min_val, x)
+        self.max_val = max(self.max_val, x)
         delta = x - self.mean
         self.mean += delta / self.count
         self.m2 += delta * (x - self.mean)
