@@ -77,6 +77,7 @@ def test_settings_permissions_and_raw_data(tmp_path: Path) -> None:
     allow = settings['permissions']['allow']
     assert 'Bash(gdr peek)' in allow and 'Bash(gdr peek *)' in allow and 'Bash(C:/envs/x/python.exe -m gdr check *)' in allow
     assert not any('replay' in rule or ' init' in rule for rule in allow)
+    assert 'Bash(gdr handoff *)' in allow
     assert 'deny' not in settings['permissions']
     (tmp_path / 'data' / 'raw').mkdir(parents=True)
     assert build_settings(tmp_path, py, raw_data=False)['permissions']['deny'] == ['Edit(./data/raw/**)', 'Write(./data/raw/**)']
@@ -90,6 +91,7 @@ def test_scaffold_is_idempotent_and_profiled(tmp_path: Path) -> None:
     assert not (tmp_path / '.claude' / 'rules' / 'data.md').exists()
     text = (tmp_path / 'CLAUDE.md').read_text(encoding='utf-8')
     assert f'# {tmp_path.name}' in text and 'Conda env `proj`' in text and '- `src/`' in text and '$' not in text
+    assert 'gdr handoff show' in text
     json.loads((tmp_path / '.claude' / 'settings.json').read_text(encoding='utf-8'))
     (tmp_path / 'CLAUDE.md').write_text('mine', encoding='utf-8')
     second = dict(scaffold_claude(tmp_path, profile='lib'))

@@ -1,5 +1,74 @@
 {
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(gdr peek)",
+      "Bash(gdr peek *)",
+      "Bash(gdr check)",
+      "Bash(gdr check *)",
+      "Bash(gdr map)",
+      "Bash(gdr map *)",
+      "Bash(gdr scripts)",
+      "Bash(gdr scripts *)",
+      "Bash(gdr export)",
+      "Bash(gdr export *)",
+      "Bash(gdr runs)",
+      "Bash(gdr runs *)",
+      "Bash(gdr inspect)",
+      "Bash(gdr inspect *)",
+      "Bash(gdr diff)",
+      "Bash(gdr diff *)",
+      "Bash(gdr logs)",
+      "Bash(gdr logs *)",
+      "Bash(gdr doctor)",
+      "Bash(gdr doctor *)",
+      "Bash(gdr handoff)",
+      "Bash(gdr handoff *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr peek)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr peek *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr check)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr check *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr map)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr map *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr scripts)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr scripts *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr export)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr export *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr runs)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr runs *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr inspect)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr inspect *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr diff)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr diff *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr logs)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr logs *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr doctor)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr doctor *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr handoff)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr handoff *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m pytest *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m ruff *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m pyright *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(C:/Users/User/miniconda3/envs/gdr/python.exe -m pip install *)",
+      "Bash(pip install *)"
+    ]
+  },
   "enabledPlugins": {
     "gdr@gdr": true
+  },
+  "extraKnownMarketplaces": {
+    "gdr": {
+      "source": {
+        "source": "directory",
+        "path": "E:/code/central command/gdr"
+      }
+    }
   }
 }

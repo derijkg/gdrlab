@@ -17,6 +17,8 @@ $layout
 - `gdr map [PATH]` before opening unfamiliar code; `gdr peek PATH` before reading or parsing a data file, notebook or log.
 - Before writing a helper or verification script, run `gdr scripts`; reuse or extend. Save reusable ones in `scripts/` with a one-line module docstring.
 - Scripts that produce results run through `gdr.run_cli` so each run gets a manifest; compare runs with `gdr runs` and `gdr diff`.
+- Session state: a handoff in context comes from `.claude/handoff/`; get more with `gdr handoff show --section NAME` and
+  `gdr handoff working-set` instead of re-exploring. Save state with `/handoff` before `/clear`.
 
 ## Do not
 <!-- TODO: files or directories Claude must not modify. -->
