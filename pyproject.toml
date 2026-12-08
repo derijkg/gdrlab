@@ -47,6 +47,8 @@ ignore = ["PYI019", "PYI034"]
 "src/gdr/tools/auditkit/engine.py" = ["BLE001"]
 # Hooks must fail open; tests use asserts and private helpers.
 "claude/hooks/*.py" = ["BLE001"]
+# Handoff core is vendored into claude/hooks/ and runs as a hook (fail open).
+"src/gdr/tools/handoff.py" = ["BLE001"]
 
 [tool.pyright]
 include = ["src", "tests", "claude/hooks"]
