@@ -21,8 +21,9 @@ Lists `scripts/*.py` with their one-line docstring and CLI style (`[run_cli]`, `
 `--grep date` filters, `--verbose` adds signatures. Run it before writing any helper or verification script;
 extend an existing one if it fits. New reusable scripts get a one-line module docstring.
 
-Other commands (`gdr --help` lists all, one line each): `export --compact` (full linkage graph to a file),
-`table profile|sanitize|cast|dedup`, `audit ...`, `runs` / `inspect` / `diff` / `logs` / `replay` (recorded runs).
+Other commands (`gdr --help` lists all, one line each): `table profile|sanitize|cast|dedup`, `audit ...`,
+`runs` / `inspect` / `diff` / `logs` / `replay` (recorded runs). Prefer `map` / `map --symbol` over `export`:
+export writes the whole graph to a file, which costs more to read.
 
 ## gdr peek PATH — look before you load
 
@@ -62,5 +63,16 @@ root cause and change code before re-running.
 
 - A guard blocks Read/cat of binary data files and of large csv/jsonl/json/log/ipynb files,
   and tells you which `gdr peek` command to use instead. Reading text with an explicit `limit` is allowed.
-- After every edit to a .py file, ruff checks it for real errors (syntax, undefined names, unused
-  imports; env `GDR_RUFF_SELECT` widens this). Issues come back to you: fix them before moving on.
+- After every edit to a .py file, ruff checks it for real errors (syntax, undefined names). Unused
+  imports/variables are left to `gdr check`, so add an import before its use freely. Issues come back to you:
+  fix them before moving on.
+- Session handoff: after /clear or compaction, the handoff core is loaded into context; on a fresh start, a
+  one-line "[gdr] Handoff ..." pointer. See the `handoff` skill.
+
+## gdr handoff: resume without re-exploring
+
+- `gdr handoff show` prints the core (goal, next step, dead ends, pending) under live git facts; `--section decisions`
+  (prefix match) or `--full` for more. Anchors `path.py::symbol` are resolved to current line numbers.
+- `gdr handoff working-set` outlines only the Python files changed on this branch: use it instead of `gdr map`
+  for the current task.
+- `/handoff` (skill) writes the handoff via `gdr handoff write -`.

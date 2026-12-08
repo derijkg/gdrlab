@@ -14,7 +14,8 @@ PROFILE_RULES: dict[str, tuple[str, ...]] = {
     'lib': ('python.md', 'tests.md'),
     'data': ('python.md', 'data.md', 'tests.md'),
 }
-READ_ONLY_GDR = ('peek', 'check', 'map', 'scripts', 'export', 'runs', 'inspect', 'diff', 'logs', 'doctor')
+# Allowed without a prompt. `handoff` writes only under .claude/handoff/ (self-gitignored).
+READ_ONLY_GDR = ('peek', 'check', 'map', 'scripts', 'export', 'runs', 'inspect', 'diff', 'logs', 'doctor', 'handoff')
 LAYOUT_SKIP = frozenset({'outputs', 'build', 'dist', 'node_modules', 'venv', 'env', '__pycache__'})
 LAYOUT_LIMIT = 12
 
