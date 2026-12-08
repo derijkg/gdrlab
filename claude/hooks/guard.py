@@ -1,4 +1,4 @@
-"""PreToolUse guard: redirect token-expensive reads of data/binary files to `gdr peek`.
+"""PreToolUse guard: redirect token-expensive reads of data/binary files to `gdr peek`, library papers to `gdr lib`.
 
 Stdlib only. Fails open: any internal error lets the tool call through.
 Blocks by exiting 2 with the reason on stderr (shown to Claude).
@@ -38,6 +38,18 @@ def _mb(n: int) -> str:
     return f'{n / 1024 / 1024:.1f} MB' if n >= 1024 * 1024 else f'{n / 1024:.0f} KB'
 
 
+def _library_paper(path: Path) -> str | None:
+    """Paper id if ``path`` is a gdr library source.md (<library>/<id>/source.md next to index.sqlite)."""
+    if path.name == 'source.md' and (path.parent.parent / 'index.sqlite').is_file():
+        return path.parent.name
+    return None
+
+
+def _library_hint(paper_id: str) -> str:
+    return (f'This is a full paper. Use: gdr lib toc {paper_id}, then gdr lib read {paper_id} --section N | --lines a-b '
+            f'(or check notes first: gdr lib read {paper_id} --notes).')
+
+
 def _peek_hint(path: str) -> str:
     return f'Use: gdr peek "{path}"  (or: python -m gdr peek ...; add --stats for a column profile)'
 
@@ -50,6 +62,9 @@ def check_read(file_path: str, limit: object, cwd: Path) -> str | None:
     size = _size(path)
     if size is None:
         return None
+    paper = _library_paper(path)
+    if paper and not limit:
+        return f'Blocked full Read of library paper {file_path}. {_library_hint(paper)}'
     if ext in BINARY_PEEKABLE:
         return f'Blocked Read of binary {ext} file {file_path} ({_mb(size)}). {_peek_hint(file_path)}'
     if ext in BINARY_OTHER:
@@ -94,6 +109,9 @@ def check_bash(command: str, cwd: Path) -> str | None:
                 return f'Blocked `{prog}` on binary {ext} file {tok}: raw bytes are useless tokens.'
             if not is_dump:
                 continue
+            paper = _library_paper(path if path.is_absolute() else cwd / path)
+            if paper:
+                return f'Blocked `{prog}` of library paper {tok}. {_library_hint(paper)}'
             size = _size(path if path.is_absolute() else cwd / path)
             if size is None:
                 continue

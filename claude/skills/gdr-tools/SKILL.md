@@ -21,6 +21,8 @@ Lists `scripts/*.py` with their one-line docstring and CLI style (`[run_cli]`, `
 `--grep date` filters, `--verbose` adds signatures. Run it before writing any helper or verification script;
 extend an existing one if it fits. New reusable scripts get a one-line module docstring.
 
+Papers: `gdr lib search|toc|read|add|note|list` (see the `research-library` skill).
+
 Other commands (`gdr --help` lists all, one line each): `table profile|sanitize|cast|dedup`, `audit ...`,
 `runs` / `inspect` / `diff` / `logs` / `replay` (recorded runs). Prefer `map` / `map --symbol` over `export`:
 export writes the whole graph to a file, which costs more to read.

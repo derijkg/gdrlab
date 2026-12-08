@@ -14,8 +14,12 @@ PROFILE_RULES: dict[str, tuple[str, ...]] = {
     'lib': ('python.md', 'tests.md'),
     'data': ('python.md', 'data.md', 'tests.md'),
 }
-# Allowed without a prompt. `handoff` writes only under .claude/handoff/ (self-gitignored).
-READ_ONLY_GDR = ('peek', 'check', 'map', 'scripts', 'export', 'runs', 'inspect', 'diff', 'logs', 'doctor', 'handoff')
+# Allowed without a prompt. `handoff` writes only under .claude/handoff/ (self-gitignored); `lib note` only into the
+# paper library. `lib add` (network) still asks.
+READ_ONLY_GDR = (
+    'peek', 'check', 'map', 'scripts', 'export', 'runs', 'inspect', 'diff', 'logs', 'doctor', 'handoff',
+    'lib search', 'lib toc', 'lib read', 'lib list', 'lib note', 'lib doctor',
+)
 LAYOUT_SKIP = frozenset({'outputs', 'build', 'dist', 'node_modules', 'venv', 'env', '__pycache__'})
 LAYOUT_LIMIT = 12
 

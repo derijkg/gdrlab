@@ -14,6 +14,8 @@ dependencies = [
 
 [project.optional-dependencies]
 tabular = ["pyarrow>=15"]
+# PDF -> markdown for `gdr lib add file.pdf` and arXiv papers without HTML. AGPL-licensed.
+pdf = ["pymupdf4llm"]
 all = ["gdr[tabular]"]
 dev = ["gdr[tabular]", "numpy", "pytest>=8", "ruff", "pyright", "pyarrow-stubs"]
 
@@ -33,6 +35,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
+markers = ["network: needs internet; run with GDR_NETWORK_TESTS=1"]
 
 [tool.ruff]
 line-length = 160
