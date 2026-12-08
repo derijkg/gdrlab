@@ -24,6 +24,7 @@ No project data. Test fixtures are generated in `tmp_path`.
 - Scripts that produce results run through `gdr.run_cli` so each run gets a manifest; compare runs with `gdr runs` and `gdr diff`.
 - Session state: a handoff in context comes from `.claude/handoff/`; get more with `gdr handoff show --section NAME` and
   `gdr handoff working-set` instead of re-exploring. Save state with `/handoff` before `/clear`.
+- Papers: `gdr lib search` / `toc` / `read --section`; never read a whole paper; delegate full reads to `paper-reader`.
 
 ## Do not
 - Edit `claude/hooks/gdr_handoff.py` directly: it is a verbatim copy of `src/gdr/tools/handoff.py`. Edit the module, then

@@ -19,6 +19,7 @@ $layout
 - Scripts that produce results run through `gdr.run_cli` so each run gets a manifest; compare runs with `gdr runs` and `gdr diff`.
 - Session state: a handoff in context comes from `.claude/handoff/`; get more with `gdr handoff show --section NAME` and
   `gdr handoff working-set` instead of re-exploring. Save state with `/handoff` before `/clear`.
+- Papers: `gdr lib search` / `toc` / `read --section`; never read a whole paper; delegate full reads to `paper-reader`.
 
 ## Do not
 <!-- TODO: files or directories Claude must not modify. -->

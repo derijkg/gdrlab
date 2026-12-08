@@ -77,7 +77,8 @@ def test_settings_permissions_and_raw_data(tmp_path: Path) -> None:
     allow = settings['permissions']['allow']
     assert 'Bash(gdr peek)' in allow and 'Bash(gdr peek *)' in allow and 'Bash(C:/envs/x/python.exe -m gdr check *)' in allow
     assert not any('replay' in rule or ' init' in rule for rule in allow)
-    assert 'Bash(gdr handoff *)' in allow
+    assert 'Bash(gdr handoff *)' in allow and 'Bash(gdr lib read *)' in allow
+    assert not any('lib add' in rule for rule in allow)
     assert 'deny' not in settings['permissions']
     (tmp_path / 'data' / 'raw').mkdir(parents=True)
     assert build_settings(tmp_path, py, raw_data=False)['permissions']['deny'] == ['Edit(./data/raw/**)', 'Write(./data/raw/**)']

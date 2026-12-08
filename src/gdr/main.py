@@ -28,6 +28,7 @@ GROUPS: dict[str, tuple[str, str]] = {
     'table': ('gdr.tools.tabular:main', 'Tabular data: profile, sanitize, cast, dedup'),
     'audit': ('gdr.tools.auditkit.cli:main', 'Data audits: run, shadow, drift, triage, inspect-item'),
     'handoff': ('gdr.tools.handoff:main', 'Session handoff: show, write, working-set, snapshot, status-line'),
+    'lib': ('gdr.tools.library.cli:main', 'Paper library: add, search, toc, read, note, list, doctor'),
 }
 
 
@@ -43,7 +44,16 @@ def _help() -> str:
     return f'usage: gdr <command> [options]\n\ncommands:\n{body}\n\nRun `gdr <command> --help` for options.'
 
 
+def _utf8_streams() -> None:
+    """Windows consoles default to a legacy code page; gdr prints §, math and non-ASCII titles."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, 'reconfigure', None)
+        if reconfigure is not None and (stream.encoding or '').lower() not in ('utf-8', 'utf8'):
+            reconfigure(encoding='utf-8', errors='replace')
+
+
 def main(argv: Sequence[str] | None = None) -> Any:
+    _utf8_streams()
     args = list(sys.argv[1:] if argv is None else argv)
     cmd = args[0] if args else None
     if cmd in GROUPS:

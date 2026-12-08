@@ -1,6 +1,6 @@
 {
   "name": "gdr",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Token-saving tools, guard hooks, skills and agents that pair with the gdr Python package.",
   "author": { "name": "GeranDesk" }
 }
