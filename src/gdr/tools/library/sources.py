@@ -1,10 +1,12 @@
-"""Fetch and convert sources: arXiv (API metadata + HTML), local PDFs (optional pymupdf4llm). Network via urllib."""
+"""Fetch and convert sources: arXiv (API metadata + HTML), web pages, local PDFs (optional pymupdf4llm). Network via urllib."""
 from __future__ import annotations
 
 import hashlib
+import html as htmllib
 import re
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
@@ -12,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .convert import latexml_to_markdown
+from .convert import html_to_markdown, latexml_to_markdown, outline
 from .store import LibraryError
 
 USER_AGENT = 'gdr-lib/0.2 (personal research library; python urllib)'
@@ -60,7 +62,12 @@ def parse_arxiv_id(ref: str) -> tuple[str, str | None]:
 
 
 def looks_like_arxiv(ref: str) -> bool:
-    if Path(ref).suffix.lower() == '.pdf' or Path(ref).exists():
+    """An arXiv id, 'arxiv:' reference or arxiv.org URL; other URLs are never arXiv, whatever digits they contain."""
+    if WEB_URL.match(ref.strip()):
+        host = urllib.parse.urlsplit(ref.strip()).netloc.lower()
+        if host != 'arxiv.org' and not host.endswith('.arxiv.org'):
+            return False
+    elif Path(ref).suffix.lower() == '.pdf' or Path(ref).exists():
         return False
     try:
         parse_arxiv_id(ref)
@@ -146,3 +153,72 @@ def convert_pdf(path: Path) -> Converted:
     if not title_match:
         warnings.append('no title heading found: title set to the file name')
     return Converted(f'pdf-{digest[:8]}', markdown, meta, warnings)
+
+
+# ---------------------------------------------------------------------------- web pages
+
+WEB_URL = re.compile(r'https?://', re.IGNORECASE)
+FRONT_MATTER = re.compile(r'\A\ufeff?---[ \t]*\n.*?\n---[ \t]*(?:\n|\Z)', re.DOTALL)
+TITLE_TAG = re.compile(r'<title[^>]*>(.*?)</title>', re.IGNORECASE | re.DOTALL)
+FIRST_HEADING = re.compile(r'^#{1,6} +(.+?)\s*$', re.MULTILINE)
+ABSTRACT_CHARS = 300
+SLUG_CHARS = 50
+
+
+def looks_like_web(ref: str) -> bool:
+    """An http(s) URL that is not an arXiv reference."""
+    return bool(WEB_URL.match(ref.strip())) and not looks_like_arxiv(ref)
+
+
+def web_paper_id(url: str) -> str:
+    """'web-' + readable slug of host and path + first 6 hex digits of sha256(url without fragment)."""
+    url = urllib.parse.urldefrag(url.strip())[0]
+    parts = urllib.parse.urlsplit(url)
+    path = re.sub(r'\.(?:html?|md|php|aspx?)$', '', parts.path, flags=re.IGNORECASE)
+    slug = re.sub(r'[^a-z0-9]+', '-', f'{parts.netloc.removeprefix("www.")}{path}'.lower()).strip('-')
+    tokens = slug.split('-') or ['page']
+    while len('-'.join(tokens)) > SLUG_CHARS and len(tokens) > 2:
+        del tokens[1]  # keep the host's first label and the path's tail
+    slug = '-'.join(tokens)[:SLUG_CHARS].strip('-') or 'page'
+    return f'web-{slug}-{hashlib.sha256(url.encode("utf-8")).hexdigest()[:6]}'
+
+
+def _is_html(text: str) -> bool:
+    head = text[:2048].lower()
+    return '<!doctype html' in head or '<html' in head
+
+
+def _first_paragraph(markdown: str) -> str:
+    for block in re.split(r'\n\s*\n', markdown):
+        text = ' '.join(block.split())
+        if text and not text.startswith(('#', '```', '|')):
+            return text if len(text) <= ABSTRACT_CHARS else text[: ABSTRACT_CHARS - 3].rsplit(' ', 1)[0] + '...'
+    return ''
+
+
+def fetch_web(url: str, fetch: Fetch = http_get) -> Converted:
+    url = urllib.parse.urldefrag(url.strip())[0]
+    text = fetch(url).decode('utf-8', errors='replace')
+    title = ''
+    if _is_html(text):
+        markdown, warnings = html_to_markdown(text)
+        converter = 'html'
+        match = TITLE_TAG.search(text)
+        title = ' '.join(htmllib.unescape(match.group(1)).split()) if match else ''
+    else:
+        markdown, warnings = FRONT_MATTER.sub('', text, count=1).strip() + '\n', []
+        converter = 'markdown'
+    if not title:
+        heading = FIRST_HEADING.search(markdown)
+        path = urllib.parse.urlsplit(url)
+        title = heading.group(1).strip('* ') if heading else (path.path.strip('/') or path.netloc)
+    lines = markdown.strip().count('\n') + 1 if markdown.strip() else 0
+    if lines < 5:
+        warnings.append(f'only {lines} lines: the page may need JavaScript or be mostly navigation')
+    if not outline(markdown):
+        warnings.append('no headings found: use `gdr lib read ID --lines a-b`')
+    meta = {
+        'source_type': 'web', 'url': url, 'title': title, 'authors': [], 'published': '',
+        'abstract': _first_paragraph(markdown), 'converter': converter,
+    }
+    return Converted(web_paper_id(url), markdown, meta, warnings)

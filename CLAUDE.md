@@ -19,6 +19,7 @@ agreed direction are in `.claude/handoff/TODO.md`.
 ## Tools
 - `gdr map [PATH]` before opening unfamiliar code; `gdr peek PATH` before reading a data file, notebook or log.
 - `gdr tokens [SESSION]`: where a session's tokens went (`--list` for recent sessions).
+- `gdr fetch URL`: save a documentation page in the paper library and print its outline; use it instead of WebFetch, then `gdr lib read ID --section`.
 - Results-producing scripts run through `gdr.run_cli` (one manifest per run); compare runs with `gdr runs` and `gdr diff`.
 - Session state: a handoff in context comes from `.claude/handoff/`; get more with `gdr handoff show --section NAME` and
   `gdr handoff working-set` instead of re-exploring. Save state with `/handoff` before `/clear`.

@@ -22,6 +22,7 @@ Lists `scripts/*.py` with their one-line docstring and CLI style (`[run_cli]`, `
 extend an existing one if it fits. New reusable scripts get a one-line module docstring.
 
 Papers: `gdr lib search|toc|read|add|note|list` (see the `research-library` skill).
+Docs pages: `gdr fetch URL` saves the page in the library and prints its outline; use it instead of WebFetch, then `gdr lib read ID --section "<heading>"`.
 
 Other commands (`gdr --help` lists all, one line each): `table profile|sanitize|cast|dedup`, `audit ...`,
 `runs` / `inspect` / `diff` / `logs` / `replay` (recorded runs). Prefer `map` / `map --symbol` over `export`:

@@ -215,3 +215,182 @@ def outline(markdown: str) -> list[Heading]:
                 head.end = later.start - 1
                 break
     return found
+
+
+WEB_SKIP_TAGS = frozenset({'script', 'style', 'noscript', 'svg', 'nav', 'header', 'footer', 'aside', 'form', 'button'})
+WEB_SILENT_TAGS = frozenset({'head', 'title', 'template'})  # skipped without being counted as dropped content
+WEB_SKIP_ROLES = frozenset({'navigation', 'banner', 'contentinfo', 'complementary', 'search'})  # ARIA landmarks around the content
+WEB_BLOCK_TAGS = frozenset({
+    'p', 'div', 'section', 'article', 'main', 'ul', 'ol', 'li', 'blockquote', 'figure', 'figcaption', 'tr', 'dl', 'dt', 'dd',
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'details', 'summary', 'address', 'fieldset',
+})
+HEADING_TAGS = frozenset({'h1', 'h2', 'h3', 'h4', 'h5', 'h6'})
+LANG_RE = re.compile(r'(?:^|\s)(?:language|lang)-([\w+#-]+)')
+
+
+class WebToMarkdown(HTMLParser):
+    """Convert an ordinary web page to markdown. Counts what it drops in ``self.dropped``."""
+
+    def __init__(self, root: str | None) -> None:
+        super().__init__(convert_charrefs=True)
+        self.blocks: list[tuple[str, str]] = []  # (kind, text); kinds: text, li, pre, table
+        self.dropped: Counter[str] = Counter()
+        self._root = root
+        self._root_depth = 0 if root else 1
+        self._skip_tag = ''
+        self._skip_depth = 0
+        self._buf: list[str] = []
+        self._prefix = ''
+        self._kind = 'text'
+        self._lists: list[list[object]] = []  # [tag, counter]
+        self._pre: list[str] | None = None
+        self._pre_lang = ''
+        self._table_depth = 0
+        self._rows: list[list[str]] = []
+        self._row: list[str] | None = None
+        self._cell: list[str] | None = None
+
+    def _flush(self) -> None:
+        text = ' '.join(''.join(self._buf).split())
+        self._buf = []
+        if text:
+            self.blocks.append((self._kind, f'{self._prefix}{text}'))
+            self._prefix, self._kind = '', 'text'
+
+    def _emit(self, text: str) -> None:
+        (self._cell if self._cell is not None else self._buf).append(text)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._skip_depth:
+            if tag == self._skip_tag:
+                self._skip_depth += 1
+            return
+        role = next((v for k, v in attrs if k == 'role'), None) or ''
+        # Inside <main> or <article>, a header or footer belongs to the content (it often holds the h1).
+        chrome = tag in WEB_SKIP_TAGS and not (tag in ('header', 'footer') and self._root in ('main', 'article'))
+        if tag in WEB_SILENT_TAGS or chrome or role in WEB_SKIP_ROLES:
+            self._skip_tag, self._skip_depth = tag, 1
+            if self._root_depth and (chrome or role in WEB_SKIP_ROLES):
+                self.dropped[tag if chrome else f'role={role}'] += 1
+            return
+        if self._root and tag == self._root:
+            self._root_depth += 1
+        if not self._root_depth:
+            return
+        attr = {k: v or '' for k, v in attrs}
+        if tag == 'img':
+            self.dropped['images'] += 1
+        elif self._pre is not None:
+            if tag == 'br':
+                self._pre.append('\n')
+            elif not self._pre_lang and (match := LANG_RE.search(attr.get('class', ''))):
+                self._pre_lang = match.group(1)
+        elif tag == 'pre':
+            self._flush()
+            self._pre, self._pre_lang = [], ''
+            if match := LANG_RE.search(attr.get('class', '')):
+                self._pre_lang = match.group(1)
+        elif tag == 'br':
+            self._emit(' ' if self._cell is not None else '\n')
+        elif tag == 'code':
+            self._emit('`')
+        elif tag == 'table':
+            self._table_depth += 1
+            if self._table_depth == 1:
+                self._flush()
+                self._rows = []
+        elif tag == 'tr' and self._table_depth == 1:
+            self._row = []
+        elif tag in ('td', 'th') and self._table_depth == 1 and self._row is not None:
+            self._cell = []
+        elif tag in ('ul', 'ol'):
+            self._flush()
+            self._lists.append([tag, 0])
+        elif tag == 'li':
+            self._flush()
+            if self._lists:
+                self._lists[-1][1] = int(str(self._lists[-1][1])) + 1  # per-list item counter
+            ordered = bool(self._lists) and self._lists[-1][0] == 'ol'
+            marker = f'{self._lists[-1][1]}. ' if ordered else '- '
+            self._prefix, self._kind = '  ' * max(len(self._lists) - 1, 0) + marker, 'li'
+        elif tag in HEADING_TAGS:
+            self._flush()
+            self._prefix, self._kind = '#' * int(tag[1]) + ' ', 'text'
+        elif tag in WEB_BLOCK_TAGS:
+            self._flush()
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._skip_depth:
+            if tag == self._skip_tag:
+                self._skip_depth -= 1
+            return
+        if not self._root_depth or tag in VOID_TAGS:
+            return
+        if self._pre is not None:
+            if tag == 'pre':
+                code = ''.join(self._pre).strip('\n')
+                self._pre = None
+                if code.strip():
+                    self.blocks.append(('pre', f'```{self._pre_lang}\n{code}\n```'))
+        elif tag == 'code':
+            self._emit('`')
+        elif tag == 'table' and self._table_depth:
+            self._table_depth -= 1
+            if self._table_depth == 0:
+                self._emit_table()
+        elif tag == 'tr' and self._table_depth == 1 and self._row is not None:
+            if any(c.strip() for c in self._row):
+                self._rows.append(self._row)
+            self._row = None
+        elif tag in ('td', 'th') and self._table_depth == 1 and self._cell is not None and self._row is not None:
+            self._row.append(' '.join(''.join(self._cell).split()).replace('|', '\\|'))
+            self._cell = None
+        elif tag in ('ul', 'ol'):
+            self._flush()
+            if self._lists:
+                self._lists.pop()
+        elif tag == 'li' or tag in HEADING_TAGS:
+            if tag in HEADING_TAGS:
+                self._buf = [''.join(self._buf).replace('\u00b6', '')]
+            self._flush()
+            self._prefix, self._kind = '', 'text'
+        elif tag in WEB_BLOCK_TAGS:
+            self._flush()
+        if self._root and tag == self._root:
+            self._root_depth -= 1
+            if not self._root_depth:
+                self._flush()
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth or not self._root_depth:
+            return
+        if self._pre is not None:
+            self._pre.append(data)
+        else:
+            self._emit(data.replace('\u200b', ''))
+
+    def _emit_table(self) -> None:
+        if not self._rows:
+            return
+        width = max(len(r) for r in self._rows)
+        rows = [r + [''] * (width - len(r)) for r in self._rows]
+        lines = ['| ' + ' | '.join(rows[0]) + ' |', '|' + '---|' * width]
+        lines += ['| ' + ' | '.join(r) + ' |' for r in rows[1:]]
+        self.blocks.append(('table', '\n'.join(lines)))
+        self._rows = []
+
+
+def html_to_markdown(html: str) -> tuple[str, list[str]]:
+    """Return (markdown, warnings) for an ordinary web page: <main>, else <article>, else <body>. Warnings count what was dropped."""
+    root = next((t for t in ('main', 'article', 'body') if re.search(rf'<{t}[\s>/]', html, flags=re.IGNORECASE)), None)
+    parser = WebToMarkdown(root)
+    parser.feed(html)
+    parser.close()
+    parser._flush()  # trailing text
+    parts: list[str] = []
+    previous = ''
+    for kind, text in parser.blocks:
+        parts.append(('\n' if kind == previous == 'li' else '\n\n') + text if parts else text)
+        previous = kind
+    warnings = [f'{count} {what} dropped' for what, count in sorted(parser.dropped.items())]
+    return ''.join(parts).strip() + '\n', warnings

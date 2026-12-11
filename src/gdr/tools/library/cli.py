@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from .convert import Heading
-from .sources import convert_pdf, fetch_arxiv, looks_like_arxiv
+from .sources import convert_pdf, fetch_arxiv, fetch_web, looks_like_arxiv, looks_like_web, web_paper_id
 from .store import INDEX_DB, META, NOTE_SECTIONS, NOTES, SOURCE, Library, LibraryError, now
 
 READ_CHARS = 12000
@@ -54,21 +54,28 @@ def _cap(out: list[str], max_chars: int, resume: str) -> str:
 # ---------------------------------------------------------------------------- commands
 
 
-def add(
-    source: Annotated[str, 'arXiv id or URL (e.g. 1706.03762, 1706.03762v7), or a path to a PDF'],
-    /,
-    tags: Annotated[list[str] | None, 'Tags to attach (space separated)'] = None,
-    refresh: Annotated[bool, 'Re-fetch and re-convert even if the paper is already in the library'] = False,
-    library: Annotated[Path | None, 'Library folder (default: $GDR_LIBRARY or ~/gdr-library)'] = None,
-) -> None:
-    """Fetch, convert to markdown, outline and index a paper. Notes and tags survive --refresh."""
-    lib = _lib(library)
+def add_paper(source: str, tags: list[str] | None, refresh: bool, lib: Library, *, hints: bool = True) -> str:
+    """Add a paper (arXiv, web page or PDF) unless present; print what happened and return its id.
+
+    With ``hints=False`` (for callers that print the TOC next) only the first line is printed: no warnings, no next step.
+    """
+    def known(paper_id: str) -> str:
+        print(f'already in library: {paper_id} (use --refresh to re-fetch)' + (f'. Next: gdr lib toc {paper_id}' if hints else ''))
+        return paper_id
+
     try:
-        converted = fetch_arxiv(source) if looks_like_arxiv(source) else convert_pdf(Path(source))
+        web_id = web_paper_id(source) if looks_like_web(source) else None
+        if web_id and not refresh and (lib.paper_dir(web_id) / META).is_file():  # no network for a known page
+            return known(web_id)
+        if looks_like_arxiv(source):
+            converted = fetch_arxiv(source)
+        elif looks_like_web(source):
+            converted = fetch_web(source)
+        else:
+            converted = convert_pdf(Path(source))
         existing = lib.paper_dir(converted.paper_id) / META
         if existing.is_file() and not refresh:
-            print(f'already in library: {converted.paper_id} (use --refresh to re-fetch). Next: gdr lib toc {converted.paper_id}')
-            return
+            return known(converted.paper_id)
         old = lib.meta(converted.paper_id) if existing.is_file() else {}
         meta = {**converted.meta, 'warnings': converted.warnings, 'fetched': now()}
         meta['tags'] = sorted(set(old.get('tags', [])) | set(tags or []))
@@ -79,9 +86,22 @@ def add(
         raise _fail(exc) from None
     year = str(meta.get('published', ''))[:4] or '-'
     print(f'added {converted.paper_id}: {meta["title"]} ({year}), {meta["lines"]} lines, {len(meta["outline"])} headings')
-    for warning in converted.warnings:
-        print(f'WARN: {warning}')
-    print(f'next: gdr lib toc {converted.paper_id}')
+    if hints:
+        for warning in converted.warnings:
+            print(f'WARN: {warning}')
+        print(f'next: gdr lib toc {converted.paper_id}')
+    return converted.paper_id
+
+
+def add(
+    source: Annotated[str, 'arXiv id or URL (e.g. 1706.03762, 1706.03762v7), another http(s) web page URL, or a path to a PDF'],
+    /,
+    tags: Annotated[list[str] | None, 'Tags to attach (space separated)'] = None,
+    refresh: Annotated[bool, 'Re-fetch and re-convert even if the paper is already in the library'] = False,
+    library: Annotated[Path | None, 'Library folder (default: $GDR_LIBRARY or ~/gdr-library)'] = None,
+) -> None:
+    """Fetch, convert to markdown, outline and index a paper or web page. Notes and tags survive --refresh."""
+    add_paper(source, tags, refresh, _lib(library))
 
 
 def search(

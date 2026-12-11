@@ -10,6 +10,7 @@ from .core.cli import auto_cli
 
 # name -> ("module:function", one-line summary). Function commands are bound by auto_cli.
 COMMANDS: dict[str, tuple[str, str]] = {
+    'fetch': ('gdr.tools.fetch:fetch', 'Save a web page in the paper library and print its outline (instead of WebFetch)'),
     'peek': ('gdr.tools.peek:peek', 'Bounded preview of a data file, notebook, log or directory'),
     'tokens': ('gdr.tools.tokens:tokens', "Where a Claude Code session's tokens went + reset simulation"),
     'check': ('gdr.tools.check:check', 'ruff + pyright + pytest in this env; failures only'),
