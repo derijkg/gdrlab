@@ -3,60 +3,48 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gdr"
-version = "0.2.0"
-description = "Lightweight workspace, CLI, config, pathing, and run provenance toolkit."
+name = "gdrlab"
+version = "0.1.0"
+description = "Run provenance (run_cli, RunSession), run comparison and data audits, on top of gdr."
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
+# Install gdr first from its repo (pip install -e path/to/gdr): a bare "gdr" would be looked up on PyPI.
 dependencies = [
+    "gdr>=0.6",
     "pyyaml>=6.0",
     "tomli>=2.0; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
 tabular = ["pyarrow>=15"]
-# PDF -> markdown for `gdr lib add file.pdf` and arXiv papers without HTML. AGPL-licensed.
-pdf = ["pymupdf4llm"]
-all = ["gdr[tabular]"]
-dev = ["gdr[tabular]", "numpy", "pytest>=8", "ruff", "pyright", "pyarrow-stubs"]
+dev = ["gdrlab[tabular]", "numpy", "pytest>=8", "ruff", "pyright", "pyarrow-stubs"]
 
 [project.scripts]
-gdr = "gdr.main:main"
-# Deprecated aliases (use `gdr table|audit|export`); remove in 0.3.
-gdr-audit = "gdr.tools.auditkit.cli:main"
-gdr-table = "gdr.tools.tabular:main"
-gdr-export = "gdr.tools.export:cli"
+gdrlab = "gdrlab.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"gdr.templates" = ["claude/*.md", "claude/*.tmpl", "claude/rules/*.md"]
+"gdrlab.templates" = ["claude/*.tmpl", "claude/rules/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
-markers = ["network: needs internet; run with GDR_NETWORK_TESTS=1"]
 
 [tool.ruff]
 line-length = 160
 target-version = "py310"
-# Bundled copies of src/gdr (scripts/build_plugin.py): checked as their sources.
-extend-exclude = ["claude/lib/gdr"]
 
 [tool.ruff.lint]
-# typing.Self needs 3.11; gdr supports 3.10 without typing_extensions.
+# typing.Self needs 3.11; supports 3.10 without typing_extensions.
 ignore = ["PYI019", "PYI034"]
 
 [tool.ruff.lint.per-file-ignores]
 # Rule callables are user code: any exception becomes a quarantine record with its message.
-"src/gdr/tools/auditkit/engine.py" = ["BLE001"]
-# Hooks must fail open; tests use asserts and private helpers.
-"claude/hooks/*.py" = ["BLE001"]
-# Handoff core is vendored into claude/hooks/ and runs as a hook (fail open).
-"src/gdr/tools/handoff.py" = ["BLE001"]
+"src/gdrlab/auditkit/engine.py" = ["BLE001"]
 
 [tool.pyright]
-include = ["src", "tests", "claude/hooks"]
+include = ["src", "tests"]
 pythonVersion = "3.10"
