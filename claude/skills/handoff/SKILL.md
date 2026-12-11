@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Use when the user runs /handoff, asks to save state / write a handoff before /clear, or the status line shows "ctx NN% -> /handoff". Also use when resuming - a "[gdr] Handoff ..." line or a "# Handoff:" block is in context. Writes .claude/handoff/HANDOFF.md through `gdr handoff write`, which validates and stamps it.
+description: Use when the user runs /handoff, asks to save state / write a handoff before /clear, or a "[gdr] The context is ..." note or the status line ("-> /handoff") says one is due. Also use when resuming - a "[gdr] Handoff ..." line or a "# Handoff:" block is in context. Writes .claude/handoff/HANDOFF.md through `gdr handoff write`, which validates and stamps it.
 ---
 
 # Handoff: save judgment, not facts

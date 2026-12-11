@@ -1,6 +1,29 @@
 {
   "name": "gdr",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Token-saving tools, guard hooks, skills and agents that pair with the gdr Python package.",
-  "author": { "name": "GeranDesk" }
+  "author": {
+    "name": "GeranDesk"
+  },
+  "userConfig": {
+    "handoff_mode": {
+      "type": "string",
+      "title": "Handoff at the context threshold",
+      "description": "write: Claude writes the handoff at the next natural break and asks you to /clear. remind: you get a one-line reminder. off: nothing.",
+      "options": [
+        "write",
+        "remind",
+        "off"
+      ],
+      "default": "write"
+    },
+    "handoff_threshold": {
+      "type": "number",
+      "title": "Handoff threshold (tokens)",
+      "description": "Context size at which the handoff is due, repeated every 100,000 tokens beyond it. gdr tokens estimates 200,000 to 300,000 as the cheapest range.",
+      "default": 200000,
+      "min": 50000,
+      "max": 1000000
+    }
+  }
 }

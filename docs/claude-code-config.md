@@ -124,6 +124,30 @@ One request ("Reply with OK."), Opus 5.5, effort low, in an empty folder, with `
 
 Transcripts are deleted after `cleanupPeriodDays` (30 by default).
 
+Transcript entries besides messages (checked on gdr's own transcripts):
+- `ai-title`: the generated session title (`aiTitle`); the last one is current.
+- `cost-state`: cumulative per-session `modelUsage` per model (input, output, cache read, 5-minute and 1-hour cache
+  writes, web searches) and `costUSD`, plus `totalCostUSD`. A least-squares fit reproduces the costs exactly
+  (`scripts/fit_prices.py`). Opus 5.5: input $4/M, output $20/M (5x), cache read $0.20/M (0.05x), cache write $5/M
+  for 5 minutes (1.25x) or $8/M for 1 hour (2x), web search $0.01 each. Haiku 5.5: input $0.10/M, output $0.50/M.
+- `attachment` and `api-request-blob`: internal records (hook output, prompt snapshots, copies of request content).
+  Some are sent to the model and some are not, so `gdr tokens` counts only user and assistant messages as history.
+
+## Plugin options, prompt hooks and the status line (used by the handoff automation)
+
+- Plugin `userConfig` options appear as rows in `/config` (v2.1.269+); `options` makes a picker (v2.1.271+; older
+  versions can't load such a plugin). Values are saved under `pluginConfigs["<plugin>@<marketplace>"].options` in
+  user settings (project and local entries are ignored) and reach hook processes as `CLAUDE_PLUGIN_OPTION_<KEY>`.
+  Hooks also get `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA` (persistent plugin state).
+- `UserPromptSubmit` gets `transcript_path`, `session_id`, `cwd` and `prompt` (a slash command as typed). Plain
+  stdout or `hookSpecificOutput.additionalContext` reaches Claude as a system reminder; `systemMessage` is shown to
+  the user. It also fires for scheduled tasks, `/loop` runs and background subagents reporting back. Default timeout
+  30 s; a timed-out hook's output is dropped.
+- The status line JSON has `context_window.total_input_tokens` (input including cache reads and writes, from the last
+  response), `context_window_size` and `used_percentage` (may be null early in a session). Status line commands are
+  not hooks: they don't get `CLAUDE_PLUGIN_OPTION_*`.
+- Nothing can run `/clear` for the user, and Claude doesn't see the status line.
+
 ## Measuring
 
 - `/context all`: the current context broken down by source.

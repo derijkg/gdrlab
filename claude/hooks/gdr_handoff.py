@@ -12,6 +12,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -381,25 +383,154 @@ def render_pointer(root: Path, compacted: bool = False) -> str | None:
     return f'[gdr] Handoff "{handoff.title}" from {written} on {branch}{extra}. {hint}'
 
 
+# --------------------------------------------------------------------------- context threshold (UserPromptSubmit)
+
+DEFAULT_THRESHOLD = 200_000  # .claude/handoff/DECISIONS.md, "Reset threshold": 200-300k is cheapest at max effort
+NUDGE_STEP = 100_000  # past the threshold, remind again for every further NUDGE_STEP tokens
+MODES = ('write', 'remind', 'off')
+TAIL_BYTES = 4_000_000  # how much of the transcript's end to search for the last request's usage
+HANDOFF_COMMANDS = ('/gdr:handoff', '/handoff', '/clear', '/compact')
+
+
+def _plugin_options(settings: Path) -> dict[str, Any]:
+    try:
+        data: Any = json.loads(settings.read_text(encoding='utf-8'))
+    except (OSError, ValueError):  # no user settings or not JSON: the defaults apply
+        return {}
+    configs: Any = data.get('pluginConfigs') if isinstance(data, dict) else None
+    if not isinstance(configs, dict):
+        return {}
+    for plugin, config in configs.items():  # pyright: ignore[reportUnknownVariableType]
+        options: Any = config.get('options') if isinstance(config, dict) else None
+        if str(plugin).split('@')[0] == 'gdr' and isinstance(options, dict):  # pyright: ignore[reportUnknownArgumentType]
+            return options  # pyright: ignore[reportUnknownVariableType]
+    return {}
+
+
+def handoff_options(env: Mapping[str, str] | None = None, settings: Path | None = None) -> tuple[str, int]:
+    """The handoff mode (write, remind, off) and threshold in tokens.
+
+    Hooks get the plugin's options as ``CLAUDE_PLUGIN_OPTION_*`` variables. The status line is not a hook, so it reads
+    them from ``pluginConfigs`` in the user settings. Values that are unset or invalid fall back to write and
+    DEFAULT_THRESHOLD.
+    """
+    env = os.environ if env is None else env
+    mode: Any = env.get('CLAUDE_PLUGIN_OPTION_HANDOFF_MODE')
+    threshold: Any = env.get('CLAUDE_PLUGIN_OPTION_HANDOFF_THRESHOLD')
+    if mode is None or threshold is None:
+        options = _plugin_options(settings or Path(env.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / 'settings.json')
+        mode = options.get('handoff_mode') if mode is None else mode
+        threshold = options.get('handoff_threshold') if threshold is None else threshold
+    mode = str(mode).strip().lower() if mode else 'write'
+    try:
+        limit = int(float(threshold)) if threshold not in (None, '') else DEFAULT_THRESHOLD
+    except (TypeError, ValueError):
+        limit = DEFAULT_THRESHOLD
+    return (mode if mode in MODES else 'write'), (limit if limit > 0 else DEFAULT_THRESHOLD)
+
+
+def last_context(transcript: Path, tail: int = TAIL_BYTES) -> int | None:
+    """Context size (input with cache reads and writes) of the last main-conversation request in a transcript."""
+    with transcript.open('rb') as fh:
+        size = fh.seek(0, os.SEEK_END)
+        fh.seek(max(size - tail, 0))
+        lines = fh.read().decode('utf-8', errors='replace').splitlines()
+    for line in reversed(lines):
+        if '"usage"' not in line:
+            continue
+        try:
+            entry: Any = json.loads(line)
+        except json.JSONDecodeError:  # the first line of the tail can be cut off
+            continue
+        if not isinstance(entry, dict) or entry.get('type') != 'assistant' or entry.get('isSidechain'):
+            continue
+        usage: Any = (entry.get('message') or {}).get('usage')
+        if isinstance(usage, dict):
+            return sum(int(usage.get(k) or 0) for k in ('input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'))  # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
+    return None
+
+
+def _nudge_state(env: Mapping[str, str]) -> Path:
+    return Path(env.get('CLAUDE_PLUGIN_DATA') or tempfile.gettempdir()) / 'gdr-handoff-nudges.json'
+
+
+def _read_levels(path: Path) -> dict[str, int]:
+    try:
+        data: Any = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):  # first use or a damaged file: start over
+        return {}
+    return {str(k): v for k, v in data.items() if isinstance(v, int)} if isinstance(data, dict) else {}  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+
+
+def render_nudge(payload: dict[str, Any], env: Mapping[str, str] | None = None, settings: Path | None = None) -> str:
+    """UserPromptSubmit: once per threshold crossing, tell Claude and the user that the context is past the threshold.
+
+    Crossings are the threshold and every NUDGE_STEP beyond it; a drop below a crossing (compaction) re-arms it.
+    Write mode asks Claude to write the handoff at the next natural break and then ask for /clear; remind mode only
+    shows the user a line. Returns hook JSON, or '' when there is nothing to say.
+    """
+    env = os.environ if env is None else env
+    mode, threshold = handoff_options(env, settings)
+    transcript = payload.get('transcript_path')
+    if mode == 'off' or not transcript or not Path(transcript).is_file():
+        return ''
+    context = last_context(Path(transcript))
+    if context is None:
+        return ''
+    level = 0 if context < threshold else 1 + (context - threshold) // NUDGE_STEP
+    path = _nudge_state(env)
+    levels = _read_levels(path)
+    session = str(payload.get('session_id') or transcript)
+    before = levels.pop(session, 0)
+    if level == before:
+        return ''
+    levels[session] = level
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(dict(list(levels.items())[-50:])), encoding='utf-8')
+    if level < before or str(payload.get('prompt') or '').lstrip().startswith(HANDOFF_COMMANDS):
+        return ''
+    size, limit = f'{context // 1000}k', f'{threshold // 1000}k'
+    if mode == 'remind':
+        return json.dumps({'systemMessage': f'gdr: context {size} is past {limit}. Write a handoff (/gdr:handoff), then /clear.'})
+    claude = (f'[gdr] The context is {size} tokens, past the handoff threshold of {limit}. Finish the current request first. '
+              'At the next natural break (not in the middle of a change), write the handoff with the gdr:handoff skill, then '
+              'ask the user to run /clear. If the user wants to keep going instead, continue without asking again.')
+    user = f'gdr: context {size} is past {limit}. Claude will write the handoff at the next break and ask you to /clear.'
+    return json.dumps({'systemMessage': user,
+                       'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': claude}})
+
+
 # --------------------------------------------------------------------------- status line
 
 
-def render_status(data: dict[str, Any], warn: int = 60, crit: int = 75) -> str:
-    """Status line: model, branch, context %, handoff age. Context % turns yellow at ``warn``, red at ``crit``."""
+def render_status(data: dict[str, Any], warn: int | None = None, crit: int | None = None,
+                  env: Mapping[str, str] | None = None, settings: Path | None = None) -> str:
+    """Status line: model, branch, context in tokens, handoff age.
+
+    The context turns yellow at ``warn`` tokens and red at ``crit``; by default ``crit`` is the plugin's handoff
+    threshold and ``warn`` three quarters of it. In red it names the next step: /handoff, or /clear when the handoff
+    is less than 10 minutes old.
+    """
     model = (data.get('model') or {}).get('display_name') or ''
     cwd = (data.get('workspace') or {}).get('current_dir') or data.get('cwd') or os.getcwd()
     parts = [p for p in (model, _git(Path(cwd), 'branch', '--show-current', timeout=1)) if p]
-    pct = (data.get('context_window') or {}).get('used_percentage')
-    if isinstance(pct, (int, float)):
-        label = f'ctx {int(pct)}%'
-        if pct >= crit:
-            label = f'\033[31m{label} -> /handoff\033[0m'
-        elif pct >= warn:
+    window = data.get('context_window') or {}
+    tokens, pct, size = window.get('total_input_tokens'), window.get('used_percentage'), window.get('context_window_size')
+    if not isinstance(tokens, (int, float)):
+        tokens = pct * size / 100 if isinstance(pct, (int, float)) and isinstance(size, (int, float)) else None
+    handoff = handoff_dir(project_root(cwd)) / HANDOFF_FILE
+    minutes = (datetime.now().timestamp() - handoff.stat().st_mtime) / 60 if handoff.is_file() else None
+    if tokens is not None:
+        if crit is None:
+            crit = handoff_options(env, settings)[1]
+        warn = crit * 3 // 4 if warn is None else warn
+        label = f'ctx {int(tokens) // 1000}k'
+        if tokens >= crit:
+            label = f'\033[31m{label} -> {"/clear" if minutes is not None and minutes < 10 else "/handoff"}\033[0m'
+        elif tokens >= warn:
             label = f'\033[33m{label}\033[0m'
         parts.append(label)
-    handoff = handoff_dir(project_root(cwd)) / HANDOFF_FILE
-    if handoff.is_file():
-        minutes = (datetime.now().timestamp() - handoff.stat().st_mtime) / 60
+    if minutes is not None:
         parts.append(f'handoff {int(minutes)}m' if minutes < 120 else f'handoff {int(minutes // 60)}h' if minutes < 2880 else f'handoff {int(minutes // 1440)}d')
     return ' | '.join(parts)
 
@@ -408,13 +539,16 @@ def render_status(data: dict[str, Any], warn: int = 60, crit: int = 75) -> str:
 
 
 def run_hook(payload: dict[str, Any]) -> str:
-    """Handle a SessionStart or PreCompact payload; return text for stdout ('' for none).
+    """Handle a SessionStart, PreCompact or UserPromptSubmit payload; return text for stdout ('' for none).
 
     SessionStart: the handoff core after /clear; a one-line pointer on startup and after compaction, because the
     summary already carries the state and the file can be older than it. PreCompact: Claude Code uses stdout as
     instructions for the summary. The transcript keeps the summary itself, so nothing is written to disk.
+    UserPromptSubmit: `render_nudge` once the context passes the handoff threshold.
     """
     event = payload.get('hook_event_name')
+    if event == 'UserPromptSubmit':
+        return render_nudge(payload)
     if event == 'PreCompact':
         return COMPACT_INSTRUCTIONS
     if event != 'SessionStart':
@@ -520,8 +654,8 @@ def working_set(
 
 
 def status_line(
-    warn: Annotated[int, 'Context % at which to turn yellow'] = 60,
-    crit: Annotated[int, 'Context % at which to turn red and suggest /handoff'] = 75,
+    warn: Annotated[int | None, 'Context tokens at which to turn yellow (default: 3/4 of crit)'] = None,
+    crit: Annotated[int | None, "Context tokens at which to turn red (default: the plugin's handoff threshold)"] = None,
 ) -> None:
     """Status line command: reads Claude Code's status JSON on stdin."""
     try:

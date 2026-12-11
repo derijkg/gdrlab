@@ -46,6 +46,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff_hook.py\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

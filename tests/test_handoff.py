@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -140,9 +142,85 @@ def test_hook_script_fails_open() -> None:
     assert proc.returncode == 0 and 'skipped' in proc.stderr
 
 
-def test_status_line_colors(repo: Path) -> None:
+def test_status_line_tokens_follow_the_handoff_threshold(repo: Path, tmp_path: Path) -> None:
     base = {'model': {'display_name': 'M'}, 'workspace': {'current_dir': str(repo)}}
-    assert h.render_status({**base, 'context_window': {'used_percentage': 10}}) == 'M | main | ctx 10%'
-    assert '\033[33m' in h.render_status({**base, 'context_window': {'used_percentage': 65}})
-    assert '-> /handoff' in h.render_status({**base, 'context_window': {'used_percentage': 80}})
-    assert h.render_status({**base, 'context_window': {'used_percentage': None}}) == 'M | main'
+    settings = tmp_path / 'settings.json'
+
+    def status(window: dict[str, object]) -> str:
+        return h.render_status({**base, 'context_window': window}, env={}, settings=settings)
+
+    assert status({'total_input_tokens': 10_400}) == 'M | main | ctx 10k'
+    assert '\033[33mctx 160k\033[0m' in status({'total_input_tokens': 160_000})  # 3/4 of the default 200k
+    assert '\033[31mctx 205k -> /handoff\033[0m' in status({'total_input_tokens': 205_000})
+    assert status({'used_percentage': 10, 'context_window_size': 1_000_000}) == 'M | main | ctx 100k'
+    assert status({'used_percentage': None}) == 'M | main'
+    settings.write_text(json.dumps({'pluginConfigs': {'gdr@gdr': {'options': {'handoff_threshold': 300_000}}}}), encoding='utf-8')
+    assert '\033[33mctx 230k\033[0m' in status({'total_input_tokens': 230_000})
+    h.write_handoff(GOOD, repo)
+    assert 'ctx 305k -> /clear' in status({'total_input_tokens': 305_000}) and 'handoff 0m' in status({})
+    assert '\033[31m' in h.render_status({**base, 'context_window': {'total_input_tokens': 50_000}}, crit=40_000, env={}, settings=settings)
+
+
+def test_handoff_options_from_environment_then_settings(tmp_path: Path) -> None:
+    settings = tmp_path / 'settings.json'
+    assert h.handoff_options({}, settings) == ('write', h.DEFAULT_THRESHOLD)  # no settings file
+    settings.write_text(json.dumps({'pluginConfigs': {'other@x': {'options': {'handoff_mode': 'off'}},
+                                                      'gdr@market': {'options': {'handoff_mode': 'Remind', 'handoff_threshold': 250_000}}}}),
+                        encoding='utf-8')
+    assert h.handoff_options({}, settings) == ('remind', 250_000)
+    env = {'CLAUDE_PLUGIN_OPTION_HANDOFF_MODE': 'off', 'CLAUDE_PLUGIN_OPTION_HANDOFF_THRESHOLD': '150000'}
+    assert h.handoff_options(env, settings) == ('off', 150_000)
+    bad = {'CLAUDE_PLUGIN_OPTION_HANDOFF_MODE': 'loud', 'CLAUDE_PLUGIN_OPTION_HANDOFF_THRESHOLD': 'lots'}
+    assert h.handoff_options(bad, settings) == ('write', h.DEFAULT_THRESHOLD)
+
+
+def _transcript(path: Path, contexts: list[int], sidechain_last: int | None = None) -> Path:
+    entries = [{'type': 'assistant', 'message': {'usage': {'input_tokens': 2, 'cache_creation_input_tokens': 1_000,
+                                                           'cache_read_input_tokens': c - 1_002, 'output_tokens': 7}}}
+               for c in contexts]
+    if sidechain_last is not None:
+        entries.append({'type': 'assistant', 'isSidechain': True, 'message': {'usage': {'input_tokens': sidechain_last}}})
+    path.write_text('\n'.join(json.dumps(e) for e in entries + [{'type': 'user', 'message': {'content': 'hi'}}]) + '\n', encoding='utf-8')
+    return path
+
+
+def test_last_context_skips_subagents_and_cut_lines(tmp_path: Path) -> None:
+    t = _transcript(tmp_path / 's.jsonl', [50_000, 120_000], sidechain_last=900_000)
+    assert h.last_context(t) == 120_000
+    assert h.last_context(t, tail=len(t.read_bytes()) - 5) == 120_000  # first line cut by the tail window
+    assert h.last_context(_transcript(tmp_path / 'e.jsonl', [])) is None
+
+
+def test_nudge_once_per_crossing_with_modes(tmp_path: Path) -> None:
+    t = tmp_path / 's.jsonl'
+    env = {'CLAUDE_PLUGIN_DATA': str(tmp_path / 'data'), 'CLAUDE_PLUGIN_OPTION_HANDOFF_THRESHOLD': '200000'}
+    base = {'hook_event_name': 'UserPromptSubmit', 'transcript_path': str(t), 'session_id': 's1', 'prompt': 'go on'}
+
+    def nudge(context: int, mode: str = 'write', **extra: str) -> str:
+        _transcript(t, [10_000, context])
+        return h.render_nudge({**base, **extra}, env={**env, 'CLAUDE_PLUGIN_OPTION_HANDOFF_MODE': mode}, settings=tmp_path / 'none.json')
+
+    assert nudge(150_000) == ''
+    out = json.loads(nudge(205_000))
+    assert 'context 205k is past 200k' in out['systemMessage']
+    assert 'past the handoff threshold of 200k' in out['hookSpecificOutput']['additionalContext']
+    assert nudge(260_000) == ''  # same crossing
+    assert nudge(301_000) != ''  # the next one, at 300k
+    assert nudge(120_000) == '' and nudge(210_000) != ''  # a drop (compaction) re-arms the threshold
+    assert nudge(400_000, prompt='/gdr:handoff') == '' and nudge(450_000) == ''  # the user is already on it
+    remind = json.loads(nudge(205_000, mode='remind', session_id='s2'))
+    assert remind == {'systemMessage': 'gdr: context 205k is past 200k. Write a handoff (/gdr:handoff), then /clear.'}
+    assert nudge(205_000, mode='off', session_id='s3') == ''
+    assert h.render_nudge({**base, 'transcript_path': str(tmp_path / 'missing.jsonl')}, env=env) == ''
+
+
+def test_nudge_through_the_hook_script(tmp_path: Path) -> None:
+    payload = {'hook_event_name': 'UserPromptSubmit', 'session_id': 'x', 'prompt': 'next', 'cwd': str(tmp_path),
+               'transcript_path': str(_transcript(tmp_path / 's.jsonl', [230_000]))}
+    env = {**os.environ, 'CLAUDE_PLUGIN_DATA': str(tmp_path / 'data'), 'CLAUDE_PLUGIN_OPTION_HANDOFF_MODE': 'write',
+           'CLAUDE_PLUGIN_OPTION_HANDOFF_THRESHOLD': '200000'}
+    proc = subprocess.run(['python', str(REPO / 'claude' / 'hooks' / 'handoff_hook.py')], input=json.dumps(payload),
+                          capture_output=True, text=True, check=False, env=env)
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout)['hookSpecificOutput']['hookEventName'] == 'UserPromptSubmit'
+    assert not (tmp_path / '.claude').exists()
