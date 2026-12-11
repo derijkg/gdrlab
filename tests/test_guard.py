@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
 from conftest import REPO
 
 
@@ -75,3 +76,16 @@ def test_hook_process_exit_codes() -> None:
     assert proc.returncode == 2 and '[gdr guard]' in proc.stderr
     assert _run_hook(blocked, {'GDR_GUARD': 'off'}).returncode == 0
     assert _run_hook('not json').returncode == 0
+
+
+def _fetch(guard: ModuleType, url: str) -> str | None:
+    return guard.evaluate({'tool_name': 'WebFetch', 'tool_input': {'url': url, 'prompt': 'p'}, 'cwd': '.'})
+
+
+def test_webfetch_steered_only_for_whole_page_hosts(guard: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    reason = _fetch(guard, 'https://code.claude.com/docs/en/settings')
+    assert reason is not None and 'gdr fetch "https://code.claude.com/docs/en/settings"' in reason
+    assert _fetch(guard, 'https://arxiv.org/abs/2310.03395') is None
+    assert _fetch(guard, 'https://example.org/docs/page') is None
+    monkeypatch.setenv('GDR_FETCH_HOSTS', 'example.org, other.net')
+    assert _fetch(guard, 'https://example.org/docs/page') is not None

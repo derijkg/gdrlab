@@ -104,8 +104,8 @@ def scripts(
     root: Annotated[Path | None, 'Override detected project root'] = None,
 ) -> None:
     """List reusable project scripts and gdr commands, one line each. Check this before writing a helper."""
-    from ..main import COMMANDS, GROUPS
+    from ..main import available
 
     root_dir = Path(root).resolve() if root is not None else find_project_root()
     index = index_scripts(root_dir, list(dirs or ['scripts']))
-    print(render_scripts(index, root_dir, grep=grep, verbose=verbose, gdr_commands=[*COMMANDS, *GROUPS] if gdr else None))
+    print(render_scripts(index, root_dir, grep=grep, verbose=verbose, gdr_commands=list(available()) if gdr else None))

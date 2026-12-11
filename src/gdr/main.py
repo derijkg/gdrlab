@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any
 
 from .core.cli import auto_cli
+
+_PACKAGE = Path(__file__).resolve().parent
 
 # name -> ("module:function", one-line summary). Function commands are bound by auto_cli.
 COMMANDS: dict[str, tuple[str, str]] = {
@@ -39,8 +43,22 @@ def _load(ref: str) -> Callable[..., Any]:
     return getattr(importlib.import_module(module), attr)
 
 
+def available() -> dict[str, tuple[str, str]]:
+    """Commands and groups whose module is present: the plugin bundles only the token-saving subset."""
+    return {name: entry for name, entry in [*COMMANDS.items(), *GROUPS.items()] if _present(entry[0].split(':')[0])}
+
+
+def _present(module: str) -> bool:
+    """True if ``module`` is part of this copy of gdr (an editable install elsewhere may resolve modules it lacks)."""
+    try:
+        spec = importlib.util.find_spec(module)
+    except ModuleNotFoundError:  # a parent package is missing
+        return False
+    return spec is not None and spec.origin is not None and Path(spec.origin).resolve().is_relative_to(_PACKAGE)
+
+
 def _help() -> str:
-    rows = [*COMMANDS.items(), *GROUPS.items()]
+    rows = list(available().items())
     width = max(len(name) for name, _ in rows)
     body = '\n'.join(f'  {name:<{width}}  {summary}' for name, (_, summary) in rows)
     return f'usage: gdr <command> [options]\n\ncommands:\n{body}\n\nRun `gdr <command> --help` for options.'

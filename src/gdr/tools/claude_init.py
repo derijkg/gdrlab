@@ -110,7 +110,7 @@ def scaffold_claude(
     root = root.resolve()
     py = (python or Path(sys.executable)).resolve()
     results: list[tuple[str, str]] = []
-    claude_md = Template(_template('CLAUDE.md')).safe_substitute(
+    claude_md = Template(_template('CLAUDE.md.tmpl')).safe_substitute(  # .tmpl: a CLAUDE.md here would load as context
         project=root.name, env_name=_env_name(py), python=_posix(py), layout=_layout(root)
     )
     _write(root / 'CLAUDE.md', claude_md, force=force, results=results, root=root)

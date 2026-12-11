@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import statistics
 from collections import Counter
@@ -13,7 +14,11 @@ from typing import Annotated, Any
 PROJECTS = Path.home() / '.claude' / 'projects'
 LIST_LIMIT = 10
 SOURCE_LIMIT = 10
-PREVIEW_CHARS = 90
+WIDTH = 100  # report lines stay within this many characters (the first line holds the title and may not)
+LABEL = 17  # width of the report's label column
+PREVIEW_CHARS = 200  # a tool call's preview as history() keeps it; trimmed to fit WIDTH when printed
+CHARS_PER_TOKEN = 3.5  # rough average for code and English, used only for the thinking estimate
+_CD = re.compile(r'''^cd\s+("[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;)\s*''')
 # Price per token relative to an uncached input token: Opus 5.5, fitted exactly from Claude Code's own cost records
 # (`cost-state` entries; scripts/fit_prices.py). Haiku 5.5 shows the same output ratio.
 WEIGHTS = {'fresh': 1.0, 'write_5m': 1.25, 'write_1h': 2.0, 'read': 0.05, 'output': 5.0}
@@ -136,6 +141,48 @@ def _size(content: Any) -> int:
     return len(str(content))
 
 
+def _fit(text: str, width: int) -> str:
+    return text if len(text) <= width else text[:max(width - 3, 0)] + '...'
+
+
+def _plural(n: int, word: str) -> str:
+    return f'{n:,} {word}' + ('' if n == 1 else 's')
+
+
+def _same_dir(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
+def _short_path(path: str, root: str | None) -> str:
+    """`path` relative to the session's directory, else to the home folder (as ~/), with forward slashes."""
+    p = Path(path)
+    for base, prefix in ((root, ''), (str(Path.home()), '~/')):
+        if base:
+            try:
+                return prefix + p.relative_to(base).as_posix()
+            except ValueError:
+                continue
+    return p.as_posix()
+
+
+def preview(tool_input: Any, root: str | None = None) -> str:
+    """One readable line for a tool call: its file, command (without `cd <root> &&`), pattern, URL or query, else JSON."""
+    inp: dict[str, Any] = tool_input if isinstance(tool_input, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    if isinstance(path := inp.get('file_path') or inp.get('notebook_path'), str):
+        text = _short_path(path, root)
+    elif isinstance(command := inp.get('command'), str):
+        text = command.strip()
+        if root and (m := _CD.match(text)) and _same_dir(m.group(1).strip('"\''), root):
+            text = text[m.end():]
+    elif isinstance(pattern := inp.get('pattern'), str):
+        where = inp.get('path')
+        text = pattern + (f' in {_short_path(where, root)}' if isinstance(where, str) else '')
+    else:
+        text = next((v for k in ('url', 'query', 'description', 'skill') if isinstance(v := inp.get(k), str)),
+                    json.dumps(tool_input))
+    return _fit(' '.join(text.split()), PREVIEW_CHARS)
+
+
 def history(entries: list[dict[str, Any]]) -> tuple[Counter[str], list[tuple[int, str, str]]]:
     """Characters of the user and assistant messages by source, and every tool result as (chars, tool, input preview).
 
@@ -146,6 +193,7 @@ def history(entries: list[dict[str, Any]]) -> tuple[Counter[str], list[tuple[int
     seen_results: set[str] = set()
     by_source: Counter[str] = Counter()
     results: list[tuple[int, str, str]] = []
+    root = next((e['cwd'] for e in entries if isinstance(e.get('cwd'), str)), None)
     for e in entries:
         if e.get('isSidechain') or e.get('type') not in ('user', 'assistant'):
             continue
@@ -160,18 +208,17 @@ def history(entries: list[dict[str, Any]]) -> tuple[Counter[str], list[tuple[int
             if kind == 'tool_use':
                 if b.get('id', '') in names:
                     continue
-                preview = json.dumps(b.get('input', {}))
-                names[b.get('id', '')] = (b.get('name', '?'), preview[:PREVIEW_CHARS])
-                by_source['tool-call inputs'] += len(preview)
+                names[b.get('id', '')] = (b.get('name', '?'), preview(b.get('input', {}), root))
+                by_source['tool-call inputs'] += len(json.dumps(b.get('input', {})))
             elif kind == 'tool_result':
                 result_id = b.get('tool_use_id', '')
                 if result_id in seen_results:
                     continue
                 seen_results.add(result_id)
-                tool, preview = names.get(result_id, ('?', ''))
+                tool, text = names.get(result_id, ('?', ''))
                 n = _size(b.get('content'))
                 by_source[f'{tool} results'] += n
-                results.append((n, tool, preview))
+                results.append((n, tool, text))
             elif kind == 'text':
                 by_source[f'{e.get("type")} text'] += len(b.get('text', ''))
             elif kind == 'thinking':
@@ -254,6 +301,19 @@ def render_list() -> str:
     return '\n'.join(_session_summary(f) for f in files)
 
 
+def thinking_tokens(output: int, visible_chars: int) -> int:
+    """Thinking tokens, estimated: transcripts keep little thinking text, but output tokens include all of it.
+
+    Thinking also stays in the context of later requests (measured: context growth matches output plus tool results).
+    """
+    return max(round(output - visible_chars / CHARS_PER_TOKEN), 0)
+
+
+def _labelled(label: str, *lines: str) -> list[str]:
+    """Report lines in the label column: the label on the first line, blank on the rest."""
+    return [(label if i == 0 else '').ljust(LABEL) + line for i, line in enumerate(lines)]
+
+
 def render_tokens(path: Path, *, top: int = 8, restart: int = 50_000, handoff_output: int = 22_000,
                   thresholds: str = '100000,150000,200000,300000') -> str:
     try:
@@ -267,22 +327,27 @@ def render_tokens(path: Path, *, top: int = 8, restart: int = 50_000, handoff_ou
     model, rows = main_rows(rows)
     contexts = [_context(r) for r in rows]
     processed = sum(contexts)
-    out: list[str] = []
-    name = f'{path.name} "{t}"' if (t := title(entries)) else path.name
-    out.append(f'{name}: {len(rows)} requests on {model}' + (f' ({bad} unreadable lines skipped)' if bad else ''))
-    out.append(f'input processed {processed:,}: fresh {sum(r["fresh"] for r in rows):,}, cache write {sum(r["write"] for r in rows):,}, '
-               f'cache read {sum(r["read"] for r in rows):,}; output {sum(r["output"] for r in rows):,}')
+    totals = {k: sum(r[k] for r in rows) for k in ('fresh', 'write', 'read', 'output')}
     spent = sum(cost(r) for r in rows)
     w = WEIGHTS
-    parts = {'output': sum(r['output'] for r in rows) * w['output'], 'cache reads': sum(r['read'] for r in rows) * w['read'],
-             'fresh input': sum(r['fresh'] for r in rows) * w['fresh']}
+    parts = {'output': totals['output'] * w['output'], 'cache reads': totals['read'] * w['read'],
+             'fresh input': totals['fresh'] * w['fresh']}
     parts['cache writes'] = spent - sum(parts.values())
     shares = ', '.join(f'{k} {100 * v / spent:.0f}%' for k, v in sorted(parts.items(), key=lambda kv: -kv[1]))
     usd = recorded_cost(entries)
-    out.append(f'cost {spent:,.0f} units (1 = one uncached input token): {shares}'
-               + (f'; Claude Code recorded ${usd:.2f} for the session (all models)' if usd is not None else ''))
-    out.append(f'context per request: first {contexts[0]:,}, median {int(statistics.median(contexts)):,}, max {max(contexts):,}')
-    out.append(f'first request\'s context x requests = {100 * contexts[0] * len(rows) / processed:.0f}% of input processed (upper bound for fixed overhead)')
+    out = [f'{path.stem}  {t}' if (t := title(entries)) else path.stem,
+           f'{_plural(len(rows), "request")} on {model}' + (f' ({bad} unreadable lines skipped)' if bad else ''), '']
+    out += _labelled('input processed', f'{processed:,}: cache read {totals["read"]:,}, cache write {totals["write"]:,}, '
+                                        f'fresh {totals["fresh"]:,}')
+    by_source, results = history(entries)
+    visible = by_source['assistant text'] + by_source['tool-call inputs'] + by_source['thinking (visible part)']
+    out += _labelled('output', f'{totals["output"]:,}, of which thinking ~{thinking_tokens(totals["output"], visible):,} '
+                               '(estimated: output minus visible output)')
+    out += _labelled('cost', f'{spent:,.0f} units (1 unit = one uncached input token)', shares,
+                     *([f'Claude Code recorded ${usd:.2f} for the session (all models)'] if usd is not None else []))
+    out += _labelled('context', f'first {contexts[0]:,}, median {int(statistics.median(contexts)):,}, max {max(contexts):,}',
+                     f'fixed overhead at most {100 * contexts[0] * len(rows) / processed:.0f}% of input processed '
+                     '(first context x requests)')
 
     sub: list[dict[str, Any]] = []
     sub_bad = 0
@@ -292,32 +357,40 @@ def render_tokens(path: Path, *, top: int = 8, restart: int = 50_000, handoff_ou
         sub_bad += n_bad
     if sub:
         sub_processed = sum(_context(r) for r in sub)
-        out.append(f'subagents: {len(sub)} requests, {sub_processed:,} input processed; main + subagents = {processed + sub_processed:,}'
-                   + (f' ({sub_bad} unreadable lines skipped)' if sub_bad else ''))
+        out += _labelled('subagents', f'{_plural(len(sub), "request")}, {sub_processed:,} input processed; '
+                                      f'with the main conversation {processed + sub_processed:,}',
+                         *([f'{sub_bad} unreadable lines skipped'] if sub_bad else []))
 
-    by_source, results = history(entries)
-    total = sum(by_source.values())
-    out.append(f'\nvisible history (user and assistant messages): {total:,} chars (~{total // 4:,}-{total * 10 // 32:,} tokens); thinking is mostly not stored as text')
-    for source, n in by_source.most_common(SOURCE_LIMIT):
-        out.append(f'  {n:9,}  {100 * n / total:5.1f}%  {source}')
-    out.append('largest tool results:')
-    for n, tool, preview in sorted(results, reverse=True)[:top]:
-        out.append(f'  {n:9,}  {tool:12} {preview}')
+    chars = sum(by_source.values())
+    out += ['', *_labelled('visible history', f'{chars:,} chars in user and assistant messages, '
+                                              f'~{chars // 4:,}-{chars * 10 // 32:,} tokens',
+                           'thinking is mostly not stored as text')]
+    out += [f'  {n:9,}  {100 * n / chars:5.1f}%  {source}' for source, n in by_source.most_common(SOURCE_LIMIT)]
+    if biggest := sorted(results, reverse=True)[:top]:
+        tool_w = min(max(len(tool) for _, tool, _ in biggest), 20)
+        room = WIDTH - (2 + 9 + 2 + tool_w + 2)
+        out += ['', 'largest tool results']
+        out += [f'  {n:9,}  {_fit(tool, tool_w):{tool_w}}  {_fit(text, room)}'.rstrip() for n, tool, text in biggest]
 
-    out.append('\nreset simulation (estimate: the same work continues after each /clear). Each reset adds:')
-    out.append(f'  handoff {HANDOFF_REQUESTS} requests at the threshold, {HANDOFF_WRITES:,} cache writes, {handoff_output:,} output; '
-               f'resume {RESUME_REQUESTS} requests, {RESUME_WRITES:,} cache writes, {RESUME_OUTPUT:,} output, work resumes at {restart:,}')
-    out.append(f'  {"no resets":15}            processed {processed:12,}         cost {spent:12,.0f}')
+    growth = sum(max(b - a, 0) for a, b in pairwise(contexts)) / max(len(contexts) - 1, 1)
+    base = (spent - totals['read'] * w['read']) / len(rows)
+    per_request = {t: steady_state(growth, base, t, restart, handoff_output) for t in limits}
+    cheapest = min((v for v in per_request.values() if v is not None), default=None)
+    row = '  {:>11}  {:>6}  {:>15}  {:>6}  {:>11}  {:>6}  {:>8}'
+    out += ['', 'reset simulation (estimate: the same work continues after each /clear)']
+    out += _labelled('each reset', f'handoff: {HANDOFF_REQUESTS} requests at the threshold, {HANDOFF_WRITES:,} cache writes, '
+                                   f'{handoff_output:,} output',
+                     f'resume: {RESUME_REQUESTS} requests, {RESUME_WRITES:,} cache writes, {RESUME_OUTPUT:,} output; '
+                     f'work resumes at {restart:,}')
+    out.append(row.format('threshold', 'resets', 'input processed', 'change', 'cost', 'change', 'long run'))
+    out.append(row.format('none', 0, f'{processed:,}', '', f'{spent:,.0f}', '', '').rstrip())
     for t in limits:
         sim, sim_cost, resets = simulate_resets(rows, t, restart, handoff_output)
-        out.append(f'  {f"above {t:,}":15} {resets:3} resets  processed {sim:12,} ({100 * (sim / processed - 1):+4.0f}%)  '
-                   f'cost {sim_cost:12,.0f} ({100 * (sim_cost / spent - 1):+4.0f}%)')
-    growth = sum(max(b - a, 0) for a, b in pairwise(contexts)) / max(len(contexts) - 1, 1)
-    base = (spent - sum(r['read'] for r in rows) * w['read']) / len(rows)
-    per_request = {t: steady_state(growth, base, t, restart, handoff_output) for t in limits}
-    if valid := [v for v in per_request.values() if v is not None]:
-        cells = ', '.join(f'{t:,} ' + ('n/a' if v is None else f'{100 * (v / min(valid) - 1):+.0f}%') for t, v in per_request.items())
-        out.append(f'  continuous work growing {growth:,.0f} per request, cost per request against the best threshold: {cells}')
+        v = per_request[t]
+        long_run = 'n/a' if v is None or cheapest is None else f'{100 * (v / cheapest - 1):+.0f}%'
+        out.append(row.format(f'{t:,}', resets, f'{sim:,}', f'{100 * (sim / processed - 1):+.0f}%', f'{sim_cost:,.0f}',
+                              f'{100 * (sim_cost / spent - 1):+.0f}%', long_run))
+    out += _labelled('long run', f'cost per request vs the best threshold, if work goes on growing {growth:,.0f} per request')
     return '\n'.join(out)
 
 

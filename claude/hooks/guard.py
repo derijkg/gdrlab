@@ -1,4 +1,5 @@
-"""PreToolUse guard: redirect token-expensive reads of data/binary files to `gdr peek`, library papers to `gdr lib`.
+"""PreToolUse guard: redirect token-expensive reads of data/binary files to `gdr peek`, library papers to `gdr lib`,
+and WebFetch of docs sites that return whole pages to `gdr fetch`.
 
 Stdlib only. Fails open: any internal error lets the tool call through.
 Blocks by exiting 2 with the reason on stderr (shown to Claude).
@@ -12,6 +13,7 @@ import re
 import shlex
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 BINARY_PEEKABLE = frozenset({'.parquet', '.pq', '.feather', '.arrow', '.ipc', '.npy', '.npz'})
 BINARY_OTHER = frozenset({
@@ -25,6 +27,10 @@ BULK_LIMIT = 256 * 1024
 NOTEBOOK_LIMIT = 128 * 1024
 DUMP_COMMANDS = frozenset({'cat', 'less', 'more', 'type', 'bat', 'get-content', 'gc'})
 SEGMENT_SPLIT = re.compile(r'\|\||&&|[|;\n]')
+# Hosts whose pages WebFetch returns whole rather than summarized: measured on gdr's own transcripts (2026-12-11),
+# code.claude.com pages came back at 44-48k chars; 25 fetches from other sites returned 0.2-4.5k char summaries.
+# Extend with GDR_FETCH_HOSTS (comma-separated).
+WHOLE_PAGE_HOSTS = frozenset({'code.claude.com', 'docs.claude.com', 'platform.claude.com', 'docs.anthropic.com'})
 
 
 def _size(path: Path) -> int | None:
@@ -121,6 +127,15 @@ def check_bash(command: str, cwd: Path) -> str | None:
     return None
 
 
+def check_webfetch(url: str) -> str | None:
+    host = (urlsplit(url).hostname or '').lower()
+    extra = {h.strip().lower() for h in os.environ.get('GDR_FETCH_HOSTS', '').split(',') if h.strip()}
+    if host in WHOLE_PAGE_HOSTS | extra:
+        return (f'Blocked WebFetch of {url}: this site\'s pages come back whole (40k+ chars). '
+                f'Use: gdr fetch "{url}" (saves it, prints the outline), then gdr lib read ID --section "<heading>".')
+    return None
+
+
 def evaluate(payload: dict[str, object]) -> str | None:
     tool = payload.get('tool_name')
     tool_input = payload.get('tool_input') or {}
@@ -131,6 +146,8 @@ def evaluate(payload: dict[str, object]) -> str | None:
         return check_read(str(tool_input['file_path']), tool_input.get('limit'), cwd)
     if tool == 'Bash' and tool_input.get('command'):
         return check_bash(str(tool_input['command']), cwd)
+    if tool == 'WebFetch' and tool_input.get('url'):
+        return check_webfetch(str(tool_input['url']))
     return None
 
 

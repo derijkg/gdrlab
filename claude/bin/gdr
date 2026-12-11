@@ -1,0 +1,4 @@
+#!/bin/sh
+# gdr: token-bounded tools for Claude Code (stdlib only). Runs the copy bundled with the plugin.
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+exec sh "$root/lib/gdr-py" "$root/lib/gdr_main.py" "$@"

@@ -388,6 +388,7 @@ def render_pointer(root: Path, compacted: bool = False) -> str | None:
 DEFAULT_THRESHOLD = 200_000  # .claude/handoff/DECISIONS.md, "Reset threshold": 200-300k is cheapest at max effort
 NUDGE_STEP = 100_000  # past the threshold, remind again for every further NUDGE_STEP tokens
 MODES = ('write', 'remind', 'off')
+DEFAULT_MODE = 'remind'  # costs Claude nothing; write is opt-in
 TAIL_BYTES = 4_000_000  # how much of the transcript's end to search for the last request's usage
 HANDOFF_COMMANDS = ('/gdr:handoff', '/handoff', '/clear', '/compact')
 
@@ -411,7 +412,7 @@ def handoff_options(env: Mapping[str, str] | None = None, settings: Path | None 
     """The handoff mode (write, remind, off) and threshold in tokens.
 
     Hooks get the plugin's options as ``CLAUDE_PLUGIN_OPTION_*`` variables. The status line is not a hook, so it reads
-    them from ``pluginConfigs`` in the user settings. Values that are unset or invalid fall back to write and
+    them from ``pluginConfigs`` in the user settings. Values that are unset or invalid fall back to DEFAULT_MODE and
     DEFAULT_THRESHOLD.
     """
     env = os.environ if env is None else env
@@ -421,12 +422,12 @@ def handoff_options(env: Mapping[str, str] | None = None, settings: Path | None 
         options = _plugin_options(settings or Path(env.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / 'settings.json')
         mode = options.get('handoff_mode') if mode is None else mode
         threshold = options.get('handoff_threshold') if threshold is None else threshold
-    mode = str(mode).strip().lower() if mode else 'write'
+    mode = str(mode).strip().lower() if mode else DEFAULT_MODE
     try:
         limit = int(float(threshold)) if threshold not in (None, '') else DEFAULT_THRESHOLD
     except (TypeError, ValueError):
         limit = DEFAULT_THRESHOLD
-    return (mode if mode in MODES else 'write'), (limit if limit > 0 else DEFAULT_THRESHOLD)
+    return (mode if mode in MODES else DEFAULT_MODE), (limit if limit > 0 else DEFAULT_THRESHOLD)
 
 
 def last_context(transcript: Path, tail: int = TAIL_BYTES) -> int | None:

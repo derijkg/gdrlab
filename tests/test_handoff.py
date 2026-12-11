@@ -163,7 +163,7 @@ def test_status_line_tokens_follow_the_handoff_threshold(repo: Path, tmp_path: P
 
 def test_handoff_options_from_environment_then_settings(tmp_path: Path) -> None:
     settings = tmp_path / 'settings.json'
-    assert h.handoff_options({}, settings) == ('write', h.DEFAULT_THRESHOLD)  # no settings file
+    assert h.handoff_options({}, settings) == ('remind', h.DEFAULT_THRESHOLD)  # no settings file
     settings.write_text(json.dumps({'pluginConfigs': {'other@x': {'options': {'handoff_mode': 'off'}},
                                                       'gdr@market': {'options': {'handoff_mode': 'Remind', 'handoff_threshold': 250_000}}}}),
                         encoding='utf-8')
@@ -171,7 +171,7 @@ def test_handoff_options_from_environment_then_settings(tmp_path: Path) -> None:
     env = {'CLAUDE_PLUGIN_OPTION_HANDOFF_MODE': 'off', 'CLAUDE_PLUGIN_OPTION_HANDOFF_THRESHOLD': '150000'}
     assert h.handoff_options(env, settings) == ('off', 150_000)
     bad = {'CLAUDE_PLUGIN_OPTION_HANDOFF_MODE': 'loud', 'CLAUDE_PLUGIN_OPTION_HANDOFF_THRESHOLD': 'lots'}
-    assert h.handoff_options(bad, settings) == ('write', h.DEFAULT_THRESHOLD)
+    assert h.handoff_options(bad, settings) == (h.DEFAULT_MODE, h.DEFAULT_THRESHOLD)
 
 
 def _transcript(path: Path, contexts: list[int], sidechain_last: int | None = None) -> Path:

@@ -1,6 +1,6 @@
 {
   "name": "gdr",
-  "description": "Personal coding toolbench: the gdr plugin (token-saving tools, guard hooks, skills, agents).",
+  "description": "gdr: Claude Code plugins that keep tool output small, so sessions use fewer tokens.",
   "owner": {
     "name": "GeranDesk"
   },
@@ -8,7 +8,12 @@
     {
       "name": "gdr",
       "source": "./claude",
-      "description": "Token-saving tools, guard hooks, skills and agents that pair with the gdr Python package."
+      "description": "Bounded code outlines, data previews, check runs and doc reads; guard hooks; session handoff; a token report. Stdlib only, needs Python 3.10+."
+    },
+    {
+      "name": "gdr-research",
+      "source": "./research",
+      "description": "Paper library skill and research agents. Needs the gdr Python package."
     }
   ]
 }

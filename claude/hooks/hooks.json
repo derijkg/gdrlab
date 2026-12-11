@@ -2,11 +2,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Read|Bash",
+        "matcher": "Read|Bash|WebFetch",
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.py\"",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/lib/gdr-py\" --hook \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.py\"",
             "timeout": 10
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/ruff_on_edit.py\"",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/lib/gdr-py\" --hook \"${CLAUDE_PLUGIN_ROOT}/hooks/ruff_on_edit.py\"",
             "timeout": 30
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff_hook.py\"",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/lib/gdr-py\" --hook \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff_hook.py\"",
             "timeout": 10
           }
         ]
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff_hook.py\"",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/lib/gdr-py\" --hook \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff_hook.py\"",
             "timeout": 10
           }
         ]
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff_hook.py\"",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/lib/gdr-py\" --hook \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff_hook.py\"",
             "timeout": 10
           }
         ]

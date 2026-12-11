@@ -71,7 +71,7 @@ def test_history_by_tool() -> None:
     by_source, results = tk.history(entries)
     assert by_source['Bash results'] == 100 and by_source['Read results'] == 40
     assert by_source['user text'] == 5
-    assert results[0] == (100, 'Bash', '{"command": "ls"}')
+    assert results[0] == (100, 'Bash', 'ls')
 
 
 def test_history_counts_repeated_tool_ids_once() -> None:
@@ -81,6 +81,41 @@ def test_history_counts_repeated_tool_ids_once() -> None:
     assert by_source['WebFetch results'] == 50
     assert by_source['tool-call inputs'] == len(json.dumps({'url': 'u'}))
     assert len(results) == 1
+
+
+def test_previews_are_readable(tmp_path: Path) -> None:
+    root = str(tmp_path)
+    assert tk.preview({'file_path': str(tmp_path / 'src' / 'a.py')}, root) == 'src/a.py'
+    assert tk.preview({'command': f'cd "{root}" && pytest -q'}, root) == 'pytest -q'
+    assert tk.preview({'command': 'cd /elsewhere && ls'}, root) == 'cd /elsewhere && ls'
+    assert tk.preview({'command': 'printf a\n   b'}) == 'printf a b'
+    assert tk.preview({'pattern': 'def x', 'path': str(tmp_path / 'src')}, root) == 'def x in src'
+    assert tk.preview({'url': 'https://example.org/docs'}) == 'https://example.org/docs'
+    assert tk.preview({'p': 'x'}) == '{"p": "x"}'
+    assert tk.preview({'command': 'x' * 500}).endswith('...') and len(tk.preview({'command': 'x' * 500})) == tk.PREVIEW_CHARS
+
+
+def test_report_lines_fit_the_width(tmp_path: Path) -> None:
+    long_command = f'cd "{tmp_path}" && ' + ' '.join(['python -m pytest -q --tb=short'] * 10)
+    uses = [{'type': 'tool_use', 'id': 't1', 'name': 'Read', 'input': {'file_path': str(tmp_path / 'src' / 'a.py')}},
+            {'type': 'tool_use', 'id': 't2', 'name': 'Bash', 'input': {'command': long_command}}]
+    results = {'type': 'user', 'cwd': str(tmp_path), 'message': {'content': [
+        {'type': 'tool_result', 'tool_use_id': 't1', 'content': 'a' * 300},
+        {'type': 'tool_result', 'tool_use_id': 't2', 'content': 'b' * 200}]}}
+    f = _write(tmp_path / 's.jsonl', [{**_asst('r1', 10, 1_000, 100_000, content=uses), 'cwd': str(tmp_path)}, results,
+                                      _asst('r2', 10, 2_000, 101_000), {'type': 'cost-state', 'totalCostUSD': 1.5}])
+    _write(tmp_path / 's' / 'subagents' / 'agent-1.jsonl', [_asst('s1', 5, 0, 5, side=True)], raw=['{bad'])
+    lines = tk.render_tokens(f).splitlines()
+    assert [line for line in lines if len(line) > tk.WIDTH] == []
+    assert any(line.endswith('Read  src/a.py') for line in lines)
+    assert any(line.lstrip().startswith('200  Bash  python -m pytest -q') and line.endswith('...') for line in lines)
+
+
+def test_thinking_is_output_minus_visible_output(tmp_path: Path) -> None:
+    assert tk.thinking_tokens(1_000, 700) == 800 and tk.thinking_tokens(10, 700) == 0
+    text = {'type': 'text', 'text': 'x' * 350}
+    f = _write(tmp_path / 's.jsonl', [_asst('r1', 10, 0, 0, 600, content=[text])])
+    assert 'output           600, of which thinking ~500 (estimated: output minus visible output)' in tk.render_tokens(f)
 
 
 def _row(write: int, read: int, out: int, *, fresh: int = 0, write_1h: int | None = None) -> dict[str, Any]:
@@ -149,7 +184,7 @@ def test_list_and_report_show_the_latest_title(project: Path, capsys: pytest.Cap
     lines = capsys.readouterr().out.splitlines()
     assert re.search(r'^aaaa1111 .* 1 requests  max context +100  New title$', lines[0])
     assert re.search(r'^bbbb2222 .* 0 requests +No requests yet$', lines[1])
-    assert tk.render_tokens(titled).startswith('aaaa1111-x.jsonl "New title": 1 requests on m-main')
+    assert tk.render_tokens(titled).startswith('aaaa1111-x  New title\n1 request on m-main')
 
 
 def test_unreadable_lines_are_counted_and_reported(tmp_path: Path) -> None:
@@ -162,11 +197,11 @@ def test_unreadable_lines_are_counted_and_reported(tmp_path: Path) -> None:
 def test_report_numbers_and_subagent_line(tmp_path: Path) -> None:
     f = _write(tmp_path / 'sess.jsonl', [_asst('r1', 10, 20, 70), _asst('r2', 0, 10, 190)])
     out = tk.render_tokens(f, thresholds='100,1000')
-    assert '2 requests on m-main' in out and 'input processed 300:' in out
-    assert 'context per request: first 100, median 150, max 200' in out
-    assert 'subagents:' not in out
+    assert '2 requests on m-main' in out and 'input processed  300: cache read 260, cache write 30, fresh 10' in out
+    assert 'context          first 100, median 150, max 200' in out
+    assert 'subagents' not in out
     _write(tmp_path / 'sess' / 'subagents' / 'agent-1.jsonl', [_asst('s1', 5, 0, 5, side=True)])
-    assert 'subagents: 1 requests, 10 input processed; main + subagents = 310' in tk.render_tokens(f)
+    assert 'subagents        1 request, 10 input processed; with the main conversation 310' in tk.render_tokens(f)
 
 
 def test_simulation_follows_real_drops_and_matches_actual_without_resets() -> None:
@@ -188,9 +223,10 @@ def test_report_cost_line_and_recorded_cost(tmp_path: Path) -> None:
                                       {'type': 'cost-state', 'totalCostUSD': 0.389}])
     out = tk.render_tokens(f, thresholds='500')
     # cost: 100 5-minute writes x1.25 = 125, 1000 reads x0.05 = 50, 20 output x5 = 100
-    assert 'cost 275 units (1 = one uncached input token): cache writes 45%, output 36%, cache reads 18%, fresh input 0%' in out
+    assert 'cost             275 units (1 unit = one uncached input token)' in out
+    assert '                 cache writes 45%, output 36%, cache reads 18%, fresh input 0%' in out
     assert 'Claude Code recorded $0.39 for the session (all models)' in out
-    assert re.search(r'above 500 +1 resets', out)
+    assert re.search(r'^ +500 +1 +[\d,]+ +[+-]\d+% +[\d,]+ +[+-]\d+% +\S+$', out, re.MULTILINE)
 
 
 def test_no_requests_is_an_error(tmp_path: Path) -> None:

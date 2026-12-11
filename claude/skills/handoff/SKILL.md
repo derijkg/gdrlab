@@ -8,7 +8,7 @@ description: Use when the user runs /handoff, asks to save state / write a hando
 A fresh session loses *why*, not *what*. Git state, diffs and code are recomputed live by
 `gdr handoff show` / `working-set`. Write only what cannot be recomputed.
 
-If `gdr` is not on PATH, use `python -m gdr` with the project env's interpreter.
+`gdr` is on the Bash PATH while the gdr plugin is enabled.
 
 ## Writing (/handoff)
 

@@ -1,7 +1,7 @@
 {
   "name": "gdr",
-  "version": "0.4.0",
-  "description": "Token-saving tools, guard hooks, skills and agents that pair with the gdr Python package.",
+  "version": "0.5.0",
+  "description": "Keep tool output small: bounded code outlines, data previews, check runs and doc reads; guard hooks; session handoff; a token report. Stdlib only, needs Python 3.10+.",
   "author": {
     "name": "GeranDesk"
   },
@@ -9,13 +9,13 @@
     "handoff_mode": {
       "type": "string",
       "title": "Handoff at the context threshold",
-      "description": "write: Claude writes the handoff at the next natural break and asks you to /clear. remind: you get a one-line reminder. off: nothing.",
+      "description": "remind (default): a one-line reminder for you at the threshold. write: Claude writes the handoff at the next natural break and asks you to /clear. off: nothing.",
       "options": [
         "write",
         "remind",
         "off"
       ],
-      "default": "write"
+      "default": "remind"
     },
     "handoff_threshold": {
       "type": "number",

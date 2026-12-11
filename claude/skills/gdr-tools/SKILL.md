@@ -1,12 +1,12 @@
 ---
 name: gdr-tools
-description: Use when orienting in unfamiliar code, before writing a helper script, when inspecting data files (csv, parquet, jsonl, json, npy, feather), notebooks or large logs, or when verifying Python changes. Provides `gdr map` (code outline), `gdr scripts` (existing helpers), `gdr peek` (bounded previews) and `gdr check` (ruff + pyright + pytest, failures only).
+description: Use when orienting in unfamiliar code, before writing a helper script, when inspecting data files (csv, parquet, jsonl, json, npy, feather), notebooks or large logs, when verifying Python changes, or when reading Claude Code docs pages. Provides `gdr map` (code outline), `gdr scripts` (existing helpers), `gdr peek` (bounded previews), `gdr check` (ruff + pyright + pytest, failures only) and `gdr fetch` (docs by section).
 ---
 
 # gdr tools
 
-All commands run in the project's Python env. If `gdr` is not on PATH, use `python -m gdr ...`
-with the env's interpreter. If gdr is not installed there: `python -m pip install -e <path-to-gdr>` (ask first).
+`gdr` is on the Bash PATH while this plugin is enabled (stdlib only, nothing to install). It runs with
+`$GDR_PYTHON`, else the active venv or conda env, else `python3`/`python`: `gdr check` tests in that interpreter's env.
 
 ## gdr map [PATH] — outline before opening files
 
@@ -21,12 +21,13 @@ Lists `scripts/*.py` with their one-line docstring and CLI style (`[run_cli]`, `
 `--grep date` filters, `--verbose` adds signatures. Run it before writing any helper or verification script;
 extend an existing one if it fits. New reusable scripts get a one-line module docstring.
 
-Papers: `gdr lib search|toc|read|add|note|list` (see the `research-library` skill).
-Docs pages: `gdr fetch URL` saves the page in the library and prints its outline; use it instead of WebFetch, then `gdr lib read ID --section "<heading>"`.
+## gdr fetch URL — docs pages by section
 
-Other commands (`gdr --help` lists all, one line each): `table profile|sanitize|cast|dedup`, `audit ...`,
-`runs` / `inspect` / `diff` / `logs` / `replay` (recorded runs). Prefer `map` / `map --symbol` over `export`:
-export writes the whole graph to a file, which costs more to read.
+For sites whose pages WebFetch returns whole (Claude Code and Anthropic docs: 40k+ chars each; the guard points
+you here): `gdr fetch URL` saves the page and prints its outline, then `gdr lib read ID --section "<heading>"` or
+`gdr lib search "<terms>"`. Other sites: WebFetch already returns a short summary, keep using it.
+
+Prefer `map` / `map --symbol` over `export`: export writes the whole graph to a file, which costs more to read.
 
 ## gdr peek PATH — look before you load
 
@@ -66,6 +67,7 @@ root cause and change code before re-running.
 
 - A guard blocks Read/cat of binary data files and of large csv/jsonl/json/log/ipynb files,
   and tells you which `gdr peek` command to use instead. Reading text with an explicit `limit` is allowed.
+  It also blocks WebFetch of docs sites that return whole pages and gives the `gdr fetch` command.
 - After every edit to a .py file, ruff checks it for real errors (syntax, undefined names). Unused
   imports/variables are left to `gdr check`, so add an import before its use freely. Issues come back to you:
   fix them before moving on.

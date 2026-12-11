@@ -30,7 +30,7 @@ gdr-export = "gdr.tools.export:cli"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"gdr.templates" = ["claude/*.md", "claude/rules/*.md"]
+"gdr.templates" = ["claude/*.md", "claude/*.tmpl", "claude/rules/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -40,6 +40,8 @@ markers = ["network: needs internet; run with GDR_NETWORK_TESTS=1"]
 [tool.ruff]
 line-length = 160
 target-version = "py310"
+# Bundled copies of src/gdr (scripts/build_plugin.py): checked as their sources.
+extend-exclude = ["claude/lib/gdr"]
 
 [tool.ruff.lint]
 # typing.Self needs 3.11; gdr supports 3.10 without typing_extensions.
