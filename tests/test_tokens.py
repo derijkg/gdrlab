@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,7 @@ def test_history_by_tool() -> None:
             {'type': 'tool_result', 'tool_use_id': 't1', 'content': 'a' * 100},
             {'type': 'tool_result', 'tool_use_id': 't2', 'content': [{'type': 'text', 'text': 'b' * 40}]}]}},
         {'type': 'user', 'isSidechain': True, 'message': {'content': 'ignored sidechain text'}},
+        {'type': 'api-request-blob', 'message': {'content': [{'type': 'text', 'text': 'ignored copy of a request'}]}},
         {'type': 'user', 'message': {'content': 'hello'}},
     ]
     by_source, results = tk.history(entries)
@@ -81,11 +83,30 @@ def test_history_counts_repeated_tool_ids_once() -> None:
     assert len(results) == 1
 
 
-def test_simulate_resets_hand_computed() -> None:
-    # contexts 10,30,50,20; threshold 40, restart 5:
-    # cur 10 -> 30 -> 50 (>40, reset to 5) -> 5 (drop ignored); processed 10+30+5+5 = 50
-    assert tk.simulate_resets([10, 30, 50, 20], 40, 5) == (50, 1)
-    assert tk.simulate_resets([10, 30], 100, 5) == (40, 0)
+def _row(write: int, read: int, out: int, *, fresh: int = 0, write_1h: int | None = None) -> dict[str, Any]:
+    return {'fresh': fresh, 'write': write, 'write_1h': write if write_1h is None else write_1h, 'read': read, 'output': out}
+
+
+def test_cost_weights_and_1h_split() -> None:
+    # 10 fresh x1 + 60 5-minute writes x1.25 + 40 1-hour writes x2 + 1000 reads x0.05 + 20 output x5
+    assert tk.cost(_row(100, 1000, 20, fresh=10, write_1h=40)) == 315
+    usage = {'type': 'assistant', 'requestId': 'r', 'message': {'model': 'm', 'usage': {
+        'input_tokens': 1, 'cache_creation_input_tokens': 100, 'cache_read_input_tokens': 5, 'output_tokens': 2,
+        'cache_creation': {'ephemeral_5m_input_tokens': 60, 'ephemeral_1h_input_tokens': 40}}}}
+    assert tk.requests([usage])[0]['write_1h'] == 40
+    assert tk.requests([_asst('r', 1, 100, 5)])[0]['write_1h'] == 0
+
+
+def test_simulate_resets_hand_computed(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in [('HANDOFF_REQUESTS', 1), ('HANDOFF_WRITES', 10), ('RESUME_REQUESTS', 1), ('RESUME_WRITES', 20),
+                        ('RESUME_OUTPUT', 2)]:
+        monkeypatch.setattr(tk, name, value)
+    rows = [_row(100, 0, 10), _row(50, 100, 10), _row(60, 150, 10)]  # contexts 100, 150, 210
+    # no reset: processed 100+150+210; cost (200+50) + (100+5+50) + (120+7.5+50)
+    assert tk.simulate_resets(rows, 1_000, 40, 7) == (460, 582.5, 0)
+    # threshold 200: the third request passes it at 210. The reset processes 210+40 and costs 250*0.05 + (10+20)*2
+    # + (7+2)*5 = 117.5. The request then runs at 40: 40 of its 60 new tokens are kept (80) and it outputs 10 (50).
+    assert tk.simulate_resets(rows, 200, 40, 7) == (100 + 150 + 250 + 40, 250 + 155 + 117.5 + 130, 1)
 
 
 def test_find_transcript_path_prefix_latest_and_case_insensitive_slug(project: Path) -> None:
@@ -113,8 +134,22 @@ def test_list_shows_ten_most_recent(project: Path, capsys: pytest.CaptureFixture
     tk.tokens(None, list=True)
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 10
-    assert lines[0].startswith('00000011') and '2 requests' in lines[0] and 'max context 311' in lines[0]
+    assert lines[0].startswith('00000011') and '2 requests' in lines[0] and re.search(r'max context +311$', lines[0])
     assert not any(line.startswith('00000001') for line in lines)
+
+
+def test_list_and_report_show_the_latest_title(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    titled = _write(project / 'aaaa1111-x.jsonl', [
+        {'type': 'ai-title', 'aiTitle': 'Old title', 'sessionId': 'x'}, _asst('r', 100, 0, 0),
+        {'type': 'ai-title', 'aiTitle': 'New title', 'sessionId': 'x'}])
+    empty = _write(project / 'bbbb2222-y.jsonl', [{'type': 'ai-title', 'aiTitle': 'No requests yet'}])
+    os.utime(titled, (2_000, 2_000))
+    os.utime(empty, (1_000, 1_000))
+    tk.tokens(None, list=True)
+    lines = capsys.readouterr().out.splitlines()
+    assert re.search(r'^aaaa1111 .* 1 requests  max context +100  New title$', lines[0])
+    assert re.search(r'^bbbb2222 .* 0 requests +No requests yet$', lines[1])
+    assert tk.render_tokens(titled).startswith('aaaa1111-x.jsonl "New title": 1 requests on m-main')
 
 
 def test_unreadable_lines_are_counted_and_reported(tmp_path: Path) -> None:
@@ -132,6 +167,30 @@ def test_report_numbers_and_subagent_line(tmp_path: Path) -> None:
     assert 'subagents:' not in out
     _write(tmp_path / 'sess' / 'subagents' / 'agent-1.jsonl', [_asst('s1', 5, 0, 5, side=True)])
     assert 'subagents: 1 requests, 10 input processed; main + subagents = 310' in tk.render_tokens(f)
+
+
+def test_simulation_follows_real_drops_and_matches_actual_without_resets() -> None:
+    rows = [_row(100, 0, 1), _row(200, 100, 1), _row(20, 100, 1), _row(30, 120, 1)]  # contexts 100, 300, 120 (compacted), 150
+    assert tk.simulate_resets(rows, 1_000, 40, 7) == (670, sum(tk.cost(r) for r in rows), 0)
+
+
+def test_steady_state_hand_computed(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in [('HANDOFF_REQUESTS', 1), ('HANDOFF_WRITES', 10), ('RESUME_REQUESTS', 1), ('RESUME_WRITES', 20),
+                        ('RESUME_OUTPUT', 2)]:
+        monkeypatch.setattr(tk, name, value)
+    # reset at 240: (240+40)*0.05 + 30*2 + 9*5 = 119, spread over (240-40)/10 = 20 requests; reads average 0.05*(40+240)/2
+    assert tk.steady_state(10, 100, 240, 40, 7) == pytest.approx(100 + 7 + 119 / 20)
+    assert tk.steady_state(10, 100, 40, 40, 7) is None
+
+
+def test_report_cost_line_and_recorded_cost(tmp_path: Path) -> None:
+    f = _write(tmp_path / 's.jsonl', [_asst('r1', 0, 100, 1000, 20), {'type': 'cost-state', 'totalCostUSD': 0.1},
+                                      {'type': 'cost-state', 'totalCostUSD': 0.389}])
+    out = tk.render_tokens(f, thresholds='500')
+    # cost: 100 5-minute writes x1.25 = 125, 1000 reads x0.05 = 50, 20 output x5 = 100
+    assert 'cost 275 units (1 = one uncached input token): cache writes 45%, output 36%, cache reads 18%, fresh input 0%' in out
+    assert 'Claude Code recorded $0.39 for the session (all models)' in out
+    assert re.search(r'above 500 +1 resets', out)
 
 
 def test_no_requests_is_an_error(tmp_path: Path) -> None:
