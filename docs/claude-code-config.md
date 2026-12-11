@@ -36,7 +36,7 @@ Highest first. A key at a higher level overrides the same key lower down; lists 
 ## Measured at session start
 
 `/context all` on 2026-12-11: VS Code extension, Opus 5.5.
-"Empty folder" means no git, no `CLAUDE.md` in the folder or its parents, and no gdr plugin: the plugin is enabled in gdr's `.claude/settings.json`.
+"Empty folder" means no git, no `CLAUDE.md` in the folder or its parents, and no gdr plugin: the plugin was enabled in gdr's project settings.
 
 | Category (tokens) | Empty folder | gdr, after `/clear` | gdr, resumed long session |
 | - | - | - | - |

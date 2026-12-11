@@ -5,6 +5,7 @@
   "author": {
     "name": "GeranDesk"
   },
+  "license": "MIT",
   "userConfig": {
     "handoff_mode": {
       "type": "string",
@@ -24,6 +25,28 @@
       "default": 200000,
       "min": 50000,
       "max": 1000000
+    },
+    "guard": {
+      "type": "string",
+      "title": "Guard hook",
+      "description": "on (default): block Read/cat of large data files and WebFetch of docs sites that return whole pages, and name the gdr command to use instead. off: let every call through.",
+      "options": [
+        "on",
+        "off"
+      ],
+      "default": "on"
+    },
+    "fetch_hosts": {
+      "type": "string",
+      "title": "More hosts for gdr fetch",
+      "description": "Comma-separated hosts whose WebFetch the guard redirects to gdr fetch, besides the Claude Code and Anthropic docs.",
+      "default": ""
+    },
+    "ruff_path": {
+      "type": "string",
+      "title": "ruff executable",
+      "description": "Absolute path to ruff for the after-edit check, if ruff is not on PATH or in the active env.",
+      "default": ""
     }
   }
 }

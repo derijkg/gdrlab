@@ -13,10 +13,15 @@ In Claude Code:
 /plugin install gdr@gdr
 ```
 
-`gdr` is then on Claude's Bash PATH. It runs with `$GDR_PYTHON` if set, else the active venv or conda env, else
-`python3` / `python` (on Windows, Claude Code's Git Bash is required). `gdr check` runs ruff, pyright and pytest in
-that interpreter's environment, so point `GDR_PYTHON` at your project's env if no env is active, for example in the
-`env` block of `~/.claude/settings.json`.
+`gdr` is then on Claude's Bash PATH. It needs Python 3.10+ and uses the first one it finds: `$GDR_PYTHON`, the
+active venv, the active conda env (not `base`), the project's `.venv`, then `python3` / `python` on PATH, then
+`py -3` (on Windows, Claude Code's Git Bash is required). `gdr check` runs ruff, pyright and pytest in that
+interpreter's environment. If the right one isn't found, set `GDR_PYTHON` in the project's
+`.claude/settings.local.json`:
+
+```json
+{"env": {"GDR_PYTHON": "/path/to/project/env/bin/python"}}
+```
 
 ## What it saves, per call
 
@@ -43,17 +48,32 @@ until an end-to-end comparison is done. To see where your own sessions' tokens g
 | `gdr scripts` | Lists the project's reusable scripts, so Claude extends one instead of writing another | No saving claimed |
 | ruff hook (PostToolUse) | Reports syntax errors and undefined names right after a `.py` edit | No saving claimed |
 
-Options, in `/config`: `handoff_mode` (`remind` by default; `write` has Claude write the handoff at the threshold
-and ask you to `/clear`; `off`) and `handoff_threshold`. Environment variables: `GDR_PYTHON`, `GDR_GUARD=off`
-(disable the guard), `GDR_FETCH_HOSTS` (more hosts to send to `gdr fetch`), `GDR_RUFF` (the ruff executable).
+### Options
 
-Status line, in `~/.claude/settings.json` (the plugin's folder name includes its version: update it after upgrading):
+In `/config` (they apply to all your projects):
+
+| Option | Default | What it does |
+|---|---|---|
+| `handoff_mode` | `remind` | At the threshold: `remind` shows you a one-line reminder; `write` has Claude write the handoff at the next natural break and ask you to `/clear`; `off` does nothing |
+| `handoff_threshold` | 200000 | Context size (tokens) at which the handoff is due, repeated every 100k beyond it |
+| `guard` | `on` | `off` lets every Read, `cat` and WebFetch through |
+| `fetch_hosts` | empty | More hosts, comma-separated, whose WebFetch the guard sends to `gdr fetch` |
+| `ruff_path` | empty | Absolute path to ruff for the after-edit check, if it is not on PATH or in the active env |
+
+`GDR_PYTHON` (above) is an environment variable instead, because the right Python differs per project and `/config`
+options reach only the hooks.
+
+### Status line
+
+The status line is the line under the prompt in Claude Code's terminal interface. Claude Code runs a command you
+choose after each message and shows what it prints; Claude itself doesn't see it. gdr's command prints the context
+size and `-> /handoff` once the threshold is passed. Add it to `~/.claude/settings.json`:
 
 ```json
-"statusLine": {"type": "command", "command": "sh <plugin folder>/bin/gdr handoff status-line"}
+"statusLine": {"type": "command", "command": "sh -c 'd=$(ls -d ~/.claude/plugins/cache/gdr/gdr/*/ | sort -V | tail -1); exec sh \"$d\"bin/gdr handoff status-line'"}
 ```
 
-Ask Claude to run `command -v gdr` to find the folder.
+The command picks the newest installed version of the plugin, so it keeps working after an update.
 
 ## The gdr Python package
 
@@ -64,6 +84,9 @@ marketplace adds the paper-library skill and two agents for it.
 ```bash
 python -m pip install -e "path/to/gdr[tabular]"    # [dev] for working on gdr itself
 ```
+
+The optional `pdf` extra (`gdr lib add file.pdf`) installs pymupdf4llm, which is AGPL-licensed; gdr itself does not
+include it.
 
 ### Commands
 
@@ -148,3 +171,7 @@ python scripts/measure_calls.py       # per-call measurements; --write updates d
 
 `claude/hooks/gdr_handoff.py` is a verbatim copy of `src/gdr/tools/handoff.py` (a test enforces it): after editing the
 module, run `cp src/gdr/tools/handoff.py claude/hooks/gdr_handoff.py`.
+
+## License
+
+MIT (see [LICENSE](LICENSE)).

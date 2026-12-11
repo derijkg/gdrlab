@@ -5,7 +5,7 @@ does not nag on every edit. F401/F841 (unused import/variable) are ignored: they
 multi-step edits; `gdr check` still catches them. Override with env GDR_RUFF_SELECT (e.g. "ALL")
 and GDR_RUFF_IGNORE (empty string = ignore nothing).
 
-Stdlib only. Looks for ruff at $GDR_RUFF (absolute path), then on PATH (absolute entries only,
+Stdlib only. Looks for ruff at the ruff_path option (/config; an absolute path), then on PATH (absolute entries only,
 never the working directory), then in the active conda env ($CONDA_PREFIX), then in the
 interpreter running this hook. Silent if ruff is not found or the file is clean.
 """
@@ -53,11 +53,11 @@ def _on_path(cwd: Path) -> str | None:
 
 
 def find_ruff(cwd: Path) -> list[str] | None:
-    explicit = os.environ.get('GDR_RUFF')
+    explicit = os.environ.get('CLAUDE_PLUGIN_OPTION_RUFF_PATH')
     if explicit:
         path = Path(explicit)
         if not path.is_absolute() or not path.is_file():
-            print(f'gdr ruff hook: GDR_RUFF={explicit!r} is not an absolute path to a file; ignoring it', file=sys.stderr)
+            print(f'gdr ruff hook: ruff_path {explicit!r} (in /config) is not an absolute path to a file; ignoring it', file=sys.stderr)
         else:
             return [str(path)]
     exe = _on_path(cwd)
@@ -83,6 +83,8 @@ def _ignore_args() -> list[str]:
 
 
 def main() -> int:
+    if sys.version_info < (3, 10):  # noqa: UP036  (an older Python may run hooks)
+        return 0
     try:
         payload = json.load(sys.stdin)
         file_path = (payload.get('tool_input') or {}).get('file_path', '')

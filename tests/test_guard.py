@@ -74,7 +74,7 @@ def test_hook_process_exit_codes() -> None:
     blocked = json.dumps({'tool_name': 'Bash', 'tool_input': {'command': 'cat a.parquet'}, 'cwd': '.'})
     proc = _run_hook(blocked)
     assert proc.returncode == 2 and '[gdr guard]' in proc.stderr
-    assert _run_hook(blocked, {'GDR_GUARD': 'off'}).returncode == 0
+    assert _run_hook(blocked, {'CLAUDE_PLUGIN_OPTION_GUARD': 'off'}).returncode == 0
     assert _run_hook('not json').returncode == 0
 
 
@@ -87,5 +87,5 @@ def test_webfetch_steered_only_for_whole_page_hosts(guard: ModuleType, monkeypat
     assert reason is not None and 'gdr fetch "https://code.claude.com/docs/en/settings"' in reason
     assert _fetch(guard, 'https://arxiv.org/abs/2310.03395') is None
     assert _fetch(guard, 'https://example.org/docs/page') is None
-    monkeypatch.setenv('GDR_FETCH_HOSTS', 'example.org, other.net')
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_FETCH_HOSTS', 'example.org, other.net')
     assert _fetch(guard, 'https://example.org/docs/page') is not None

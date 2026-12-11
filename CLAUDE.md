@@ -5,8 +5,9 @@ handoff, tokens, lib; run provenance) and the Claude Code plugin in `claude/`. B
 agreed direction are in `.claude/handoff/TODO.md`.
 
 ## Environment
-- Conda env `gdr`. In bash call `C:/Users/User/miniconda3/envs/gdr/python.exe` directly (`conda activate` may not work).
-- `gdr` below means `C:/Users/User/miniconda3/envs/gdr/python.exe -m gdr`.
+- A Python 3.10+ env with `python -m pip install -e ".[dev]"`; its interpreter is `$GDR_PYTHON` (set in the `env` block of
+  `.claude/settings.local.json`). In bash call it directly (`conda activate` may not work).
+- `gdr` below means `"$GDR_PYTHON" -m gdr`: the working tree, not the installed plugin's copy.
 - Verify with `gdr check` (ruff + pyright + pytest, failures only); narrow with `--paths` or `--pytest-args`.
 
 ## Layout

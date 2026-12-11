@@ -3,7 +3,8 @@ and WebFetch of docs sites that return whole pages to `gdr fetch`.
 
 Stdlib only. Fails open: any internal error lets the tool call through.
 Blocks by exiting 2 with the reason on stderr (shown to Claude).
-Bypass: set env GDR_GUARD=off, or (for text files) Read with an explicit limit.
+Options (in /config, passed to hooks as CLAUDE_PLUGIN_OPTION_*): guard on/off, fetch_hosts. Per call, text files can
+still be read with an explicit limit.
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ DUMP_COMMANDS = frozenset({'cat', 'less', 'more', 'type', 'bat', 'get-content', 
 SEGMENT_SPLIT = re.compile(r'\|\||&&|[|;\n]')
 # Hosts whose pages WebFetch returns whole rather than summarized: measured on gdr's own transcripts (2026-12-11),
 # code.claude.com pages came back at 44-48k chars; 25 fetches from other sites returned 0.2-4.5k char summaries.
-# Extend with GDR_FETCH_HOSTS (comma-separated).
+# Extend with the fetch_hosts option (comma-separated).
 WHOLE_PAGE_HOSTS = frozenset({'code.claude.com', 'docs.claude.com', 'platform.claude.com', 'docs.anthropic.com'})
 
 
@@ -129,7 +130,7 @@ def check_bash(command: str, cwd: Path) -> str | None:
 
 def check_webfetch(url: str) -> str | None:
     host = (urlsplit(url).hostname or '').lower()
-    extra = {h.strip().lower() for h in os.environ.get('GDR_FETCH_HOSTS', '').split(',') if h.strip()}
+    extra = {h.strip().lower() for h in os.environ.get('CLAUDE_PLUGIN_OPTION_FETCH_HOSTS', '').split(',') if h.strip()}
     if host in WHOLE_PAGE_HOSTS | extra:
         return (f'Blocked WebFetch of {url}: this site\'s pages come back whole (40k+ chars). '
                 f'Use: gdr fetch "{url}" (saves it, prints the outline), then gdr lib read ID --section "<heading>".')
@@ -152,7 +153,7 @@ def evaluate(payload: dict[str, object]) -> str | None:
 
 
 def main() -> int:
-    if os.environ.get('GDR_GUARD', '').lower() in ('off', '0', 'false'):
+    if sys.version_info < (3, 10) or os.environ.get('CLAUDE_PLUGIN_OPTION_GUARD', '').lower() in ('off', '0', 'false'):
         return 0
     try:
         payload = json.load(sys.stdin)

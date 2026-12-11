@@ -29,18 +29,18 @@ def test_ruff_found_in_other_path_dir(tmp_path: Path, monkeypatch: pytest.Monkey
     assert hook._on_path(tmp_path) == str((bindir / EXE).resolve())
 
 
-def test_gdr_ruff_env_wins_and_rejects_relative(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_ruff_path_option_wins_and_rejects_relative(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     hook = load_hook('ruff_on_edit')
     exe = tmp_path / EXE
     exe.write_bytes(b'')
-    monkeypatch.setenv('GDR_RUFF', str(exe))
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_RUFF_PATH', str(exe))
     assert hook.find_ruff(tmp_path) == [str(exe)]
-    monkeypatch.setenv('GDR_RUFF', EXE)
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_RUFF_PATH', EXE)
     monkeypatch.setenv('PATH', '')
     monkeypatch.delenv('CONDA_PREFIX', raising=False)
     monkeypatch.delenv('VIRTUAL_ENV', raising=False)
     hook.find_ruff(tmp_path)
-    assert 'GDR_RUFF' in capsys.readouterr().err
+    assert 'ruff_path' in capsys.readouterr().err
 
 
 def test_ignore_defaults_and_override(monkeypatch: pytest.MonkeyPatch) -> None:

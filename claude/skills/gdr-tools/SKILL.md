@@ -6,7 +6,8 @@ description: Use when orienting in unfamiliar code, before writing a helper scri
 # gdr tools
 
 `gdr` is on the Bash PATH while this plugin is enabled (stdlib only, nothing to install). It runs with
-`$GDR_PYTHON`, else the active venv or conda env, else `python3`/`python`: `gdr check` tests in that interpreter's env.
+`$GDR_PYTHON`, else the active venv, conda env (not base) or the project's `.venv`, else `python3`/`python`: `gdr check`
+tests in that interpreter's env.
 
 ## gdr map [PATH] — outline before opening files
 
