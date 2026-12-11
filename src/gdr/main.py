@@ -11,6 +11,7 @@ from .core.cli import auto_cli
 # name -> ("module:function", one-line summary). Function commands are bound by auto_cli.
 COMMANDS: dict[str, tuple[str, str]] = {
     'peek': ('gdr.tools.peek:peek', 'Bounded preview of a data file, notebook, log or directory'),
+    'tokens': ('gdr.tools.tokens:tokens', "Where a Claude Code session's tokens went + reset simulation"),
     'check': ('gdr.tools.check:check', 'ruff + pyright + pytest in this env; failures only'),
     'scripts': ('gdr.tools.scripts:scripts', 'Reusable project scripts + gdr commands, one line each'),
     'map': ('gdr.tools.map:map', 'Codebase outline: symbols + line numbers, docs, imports, dependents'),
