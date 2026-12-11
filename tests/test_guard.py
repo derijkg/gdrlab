@@ -89,3 +89,12 @@ def test_webfetch_steered_only_for_whole_page_hosts(guard: ModuleType, monkeypat
     assert _fetch(guard, 'https://example.org/docs/page') is None
     monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_FETCH_HOSTS', 'example.org, other.net')
     assert _fetch(guard, 'https://example.org/docs/page') is not None
+
+
+def test_pth_in_site_packages_is_text(guard: ModuleType, tmp_path: Path) -> None:
+    site = tmp_path / 'Lib' / 'site-packages'
+    site.mkdir(parents=True)
+    (site / '__editable__.x-1.0.pth').write_text('E:/code/x/src\n', encoding='utf-8')
+    (tmp_path / 'model.pth').write_bytes(b'\x00' * 10)
+    assert _bash(guard, f'cat "{site / "__editable__.x-1.0.pth"}"', tmp_path) is None
+    assert _bash(guard, 'cat model.pth', tmp_path) is not None

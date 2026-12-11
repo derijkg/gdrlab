@@ -11,6 +11,6 @@ What Claude gets back from one call, with and without gdr, in characters (about 
 | check run | 6 modules, 2 failing tests, 1 lint and 1 type error | 2,412 chars (raw ruff + pytest + pyright output) | 1,170 chars (gdr check) | 51% |
 | data preview | csv, 2.5 MB | 110,034 chars (Read (first 2000 lines)) | 436 chars (gdr peek) | 99.6% |
 | data preview | jsonl, 2.8 MB | 236,421 chars (Read (first 2000 lines)) | 446 chars (gdr peek) | 99.8% |
-| code outline | src/gdr/tools/library (4 modules) | 60,078 chars (Read every module whole) | 9,598 chars (gdr map + 2 reads of 40 lines) | 84% |
+| code outline | claude/lib/gdr/tools/library (4 modules) | 60,078 chars (Read every module whole) | 9,598 chars (gdr map + 2 reads of 40 lines) | 84% |
 
 "Without gdr" is what the usual tool returns: WebFetch returns these docs pages whole (44-48k chars each in our own sessions), Read returns up to 2000 numbered lines, the test tools print their full output. Docs pages change, so their numbers drift between runs.

@@ -1,7 +1,7 @@
 {
   "name": "gdr-research",
   "version": "0.1.0",
-  "description": "Research add-ons for gdr: the paper library skill, the paper-reader and stat-methodologist agents. Needs the gdr Python package (pip install -e .) in the project's environment.",
+  "description": "Research add-ons for gdr: the paper library skill, the paper-reader and stat-methodologist agents. Needs the gdr plugin; PDFs need pymupdf4llm in the Python that gdr runs with.",
   "author": {
     "name": "GeranDesk"
   },

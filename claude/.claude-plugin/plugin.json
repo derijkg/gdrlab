@@ -1,6 +1,6 @@
 {
   "name": "gdr",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Keep tool output small: bounded code outlines, data previews, check runs and doc reads; guard hooks; session handoff; a token report. Stdlib only, needs Python 3.10+.",
   "author": {
     "name": "GeranDesk"

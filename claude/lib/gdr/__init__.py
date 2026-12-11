@@ -1,1 +1,1 @@
-"""gdr as bundled with the Claude Code plugin: the token-saving commands only (see scripts/build_plugin.py)."""
+"""gdr: bounded tools for Claude Code (stdlib only). The `gdr` command is `gdr.main`; the plugin runs it from here."""

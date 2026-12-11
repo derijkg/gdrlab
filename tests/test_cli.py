@@ -8,7 +8,8 @@ from typing import Annotated, Any, Literal
 
 import pytest
 
-from gdr import RunContext, UnknownConfigKeysError, auto_cli
+from gdr.core.cli import RunContext, auto_cli
+from gdr.core.config import UnknownConfigKeysError
 
 
 class Color(enum.Enum):

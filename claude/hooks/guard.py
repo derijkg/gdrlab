@@ -45,6 +45,12 @@ def _mb(n: int) -> str:
     return f'{n / 1024 / 1024:.1f} MB' if n >= 1024 * 1024 else f'{n / 1024:.0f} KB'
 
 
+def _binary_other(path: Path) -> bool:
+    """Binary formats with no gdr preview. A .pth under site-packages is a Python path file (text), not weights."""
+    ext = path.suffix.lower()
+    return ext in BINARY_OTHER and not (ext == '.pth' and 'site-packages' in (part.lower() for part in path.parts))
+
+
 def _library_paper(path: Path) -> str | None:
     """Paper id if ``path`` is a gdr library source.md (<library>/<id>/source.md next to index.sqlite)."""
     if path.name == 'source.md' and (path.parent.parent / 'index.sqlite').is_file():
@@ -74,7 +80,7 @@ def check_read(file_path: str, limit: object, cwd: Path) -> str | None:
         return f'Blocked full Read of library paper {file_path}. {_library_hint(paper)}'
     if ext in BINARY_PEEKABLE:
         return f'Blocked Read of binary {ext} file {file_path} ({_mb(size)}). {_peek_hint(file_path)}'
-    if ext in BINARY_OTHER:
+    if _binary_other(path):
         return f'Blocked Read of binary {ext} file {file_path} ({_mb(size)}): raw bytes are useless tokens. Inspect it with the appropriate library in a short script.'
     if limit:
         return None
@@ -112,7 +118,7 @@ def check_bash(command: str, cwd: Path) -> str | None:
             ext = path.suffix.lower()
             if ext in BINARY_PEEKABLE:
                 return f'Blocked `{prog}` on binary {ext} file {tok}. {_peek_hint(tok)}'
-            if ext in BINARY_OTHER:
+            if _binary_other(path):
                 return f'Blocked `{prog}` on binary {ext} file {tok}: raw bytes are useless tokens.'
             if not is_dump:
                 continue

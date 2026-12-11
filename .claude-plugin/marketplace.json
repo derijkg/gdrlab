@@ -13,7 +13,7 @@
     {
       "name": "gdr-research",
       "source": "./research",
-      "description": "Paper library skill and research agents. Needs the gdr Python package."
+      "description": "Paper library skill and research agents. Needs the gdr plugin."
     }
   ]
 }

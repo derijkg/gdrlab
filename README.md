@@ -75,18 +75,17 @@ size and `-> /handoff` once the threshold is passed. Add it to `~/.claude/settin
 
 The command picks the newest installed version of the plugin, so it keeps working after an update.
 
-## The gdr Python package
+## Without Claude Code
 
-The repository also holds the `gdr` package the plugin is built from, with research tools that are not in the
-plugin: run provenance, data audits, tabular cleaning, a paper library. The `gdr-research` plugin in the same
-marketplace adds the paper-library skill and two agents for it.
+The plugin's code is also a pip package, for using `gdr` in a terminal or developing it:
 
 ```bash
 python -m pip install -e "path/to/gdr[tabular]"    # [dev] for working on gdr itself
 ```
 
-The optional `pdf` extra (`gdr lib add file.pdf`) installs pymupdf4llm, which is AGPL-licensed; gdr itself does not
-include it.
+Extras: `tabular` (pyarrow, for `gdr table` and `gdr peek --stats` on parquet), `config` (tomli on Python 3.10,
+pyyaml), `pdf` (`gdr lib add file.pdf`). The `pdf` extra installs pymupdf4llm, which is AGPL-licensed; gdr itself
+does not include it. The `gdr-research` plugin in the same marketplace adds a paper-library skill and two agents.
 
 ### Commands
 
@@ -101,62 +100,20 @@ include it.
 | `gdr tokens [SESSION]` | Where a Claude Code session's tokens went; `--list` for recent sessions |
 | `gdr fetch URL` | Save a web page in the library and print its outline; read it with `gdr lib read ID --section` |
 | `gdr export --compact` | Full signature and import/impact graph, written to a file |
-| `gdr runs` / `inspect` / `diff` / `logs` / `replay` | Browse, compare and re-run recorded runs in `outputs/` |
 | `gdr table profile\|sanitize\|cast\|dedup` | Tabular cleaning (needs `[tabular]`) |
-| `gdr audit ...` | Rule-based data audits with quarantine and drift checks |
-| `gdr handoff show\|write\|working-set\|status-line` | Save session state before `/clear` and restore it after; steer compaction (see below) |
-| `gdr lib add\|search\|toc\|read\|note\|list\|doctor` | Paper library: arXiv/PDF to markdown with an outline, full-text search, bounded section reads, validated notes |
-| `gdr init [--claude]` / `doctor` | Scaffold a workspace and/or Claude Code project files / show root, git and env info |
-
-`gdr-table`, `gdr-audit` and `gdr-export` still work but are deprecated; they will be removed in 0.3.
-
-### Use it in a project
-
-```bash
-cd my-project
-python -m gdr init --claude            # CLAUDE.md, .claude/settings.json, .claude/rules/ (profile: --profile minimal|lib|data)
-```
-
-This writes a short CLAUDE.md with TODOs for you to fill in. It also writes settings that allow the
-read-only gdr commands and enable the plugin, plus rules that load only when Claude touches matching
-files. Existing files are never overwritten unless you pass `--force`.
-
-### Run provenance in 15 lines
-
-```python
-from dataclasses import dataclass
-from gdr import RunSession, run_cli
-
-@dataclass
-class Cfg:
-    seed: int = 42
-    lr: float = 1e-3
-
-def main(run: RunSession, cfg: Cfg) -> None:
-    run.seed(cfg.seed)
-    with run.step("train"):
-        ...
-        run.record_metrics("eval", {"acc": 0.91})
-        run.register_artifact("model", run.path("model.pt"))
-
-if __name__ == "__main__":
-    run_cli(main)   # python train.py --cfg.lr 0.01  |  --from-config-cli cfg.toml
-```
-
-Every run writes `outputs/main/<run_id>/manifest.json`: git commit and dirty flag, the exact
-command, resolved params, environment, steps, metrics and artifacts. Use `gdr diff A B` to compare
-two runs and `gdr replay` to re-run one.
-
+| `gdr handoff show\|write\|working-set\|status-line` | Save session state before `/clear` and restore it after; steer compaction |
+| `gdr lib add\|search\|toc\|read\|note\|list\|doctor` | Paper library: arXiv/web/PDF to markdown with an outline, full-text search, bounded section reads, validated notes |
 
 ## Layout
 
 ```
-src/gdr/core/    cli/ (types, binding, dispatch), config, paths, logger, repro, workflow
-src/gdr/tools/   peek, check, map, scripts, handoff, tokens, fetch, export, runs, workspace, tabular, auditkit/, library/
-src/gdr/main.py  lazy command registry (lists only the commands present, so the bundle shows its subset)
-claude/          the gdr plugin; claude/lib/gdr is a copy of the stdlib-only commands (scripts/build_plugin.py)
-research/        the gdr-research plugin
-scripts/         build_plugin.py, measure_calls.py, session_anatomy.py, fit_prices.py, claude_inventory.py
+claude/            the gdr plugin
+  lib/gdr/         the source: core/ (cli, config, paths, repro), tools/ (one module per command), main.py
+  lib/gdr-py       finds a Python 3.10+; bin/gdr and the hooks run through it
+  hooks/ skills/   guard, ruff-after-edit and handoff hooks; the gdr-tools and handoff skills
+research/          the gdr-research plugin
+scripts/           measure_calls.py, session_anatomy.py, fit_prices.py, claude_inventory.py
+docs/              measurements, checked facts about Claude Code's configuration
 tests/
 ```
 
@@ -165,12 +122,11 @@ tests/
 ```bash
 python -m pip install -e ".[dev]"
 gdr check                             # ruff + pyright + pytest
-python scripts/build_plugin.py        # after editing a bundled module (a test checks the copy)
 python scripts/measure_calls.py       # per-call measurements; --write updates docs/measurements.md
 ```
 
-`claude/hooks/gdr_handoff.py` is a verbatim copy of `src/gdr/tools/handoff.py` (a test enforces it): after editing the
-module, run `cp src/gdr/tools/handoff.py claude/hooks/gdr_handoff.py`.
+Everything under `claude/lib/gdr` imports only the standard library at module level (a test runs it without
+site-packages); `tools/tabular.py` is the one exception and is imported lazily.
 
 ## License
 

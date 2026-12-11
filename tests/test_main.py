@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-COMMANDS = ['init', 'runs', 'inspect', 'diff', 'logs', 'replay', 'doctor', 'export', 'peek', 'check', 'map', 'scripts']
+COMMANDS = ['export', 'peek', 'check', 'map', 'scripts', 'fetch', 'tokens']
 
 
 def _gdr(*args: str) -> subprocess.CompletedProcess[str]:
@@ -26,7 +26,7 @@ def test_top_level_help_lists_commands() -> None:
         assert cmd in proc.stdout
 
 
-@pytest.mark.parametrize('group', ['table', 'audit'])
+@pytest.mark.parametrize('group', ['table', 'handoff', 'lib'])
 def test_group_help(group: str) -> None:
     proc = _gdr(group, '--help')
     assert proc.returncode == 0, proc.stderr
@@ -43,7 +43,7 @@ def test_commands_load_lazily() -> None:
         'import sys\n'
         'from gdr.main import main\n'
         'try:\n    main(["peek", "--help"])\nexcept SystemExit:\n    pass\n'
-        'heavy = [m for m in ("gdr.tools.export", "gdr.tools.tabular", "gdr.tools.auditkit", "pyarrow") if m in sys.modules]\n'
+        'heavy = [m for m in ("gdr.tools.export", "gdr.tools.tabular", "pyarrow") if m in sys.modules]\n'
         'print("HEAVY", heavy)\n'
     )
     proc = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=False)

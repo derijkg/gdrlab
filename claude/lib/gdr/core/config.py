@@ -7,11 +7,6 @@ import json
 import sys
 import types
 import typing
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib  # pyright: ignore[reportMissingImports]  # only installed on 3.10
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, TypeVar
@@ -95,6 +90,19 @@ def _coerce_value(annotation: Any, val: Any, *, field_path: str) -> Any:
     return val
 
 
+def _toml_loads(text: str, path: Path) -> dict[str, Any]:
+    """tomllib on 3.11+; tomli on 3.10, imported only here so the rest of gdr runs without it."""
+    if sys.version_info >= (3, 11):
+        import tomllib
+    else:
+        try:
+            import tomli as tomllib  # pyright: ignore[reportMissingImports]
+        except ModuleNotFoundError as exc:
+            raise UnsupportedConfigFormatError(
+                f"Cannot load TOML config '{path}' on Python 3.10 without tomli. Install with: pip install tomli") from exc
+    return tomllib.loads(text)
+
+
 def load_config_file(path: Path | str, *, section: str | None = None) -> dict[str, Any]:
     cfg_path = Path(path)
     if not cfg_path.is_file():
@@ -104,7 +112,7 @@ def load_config_file(path: Path | str, *, section: str | None = None) -> dict[st
     if suffix == '.json':
         data = json.loads(raw_text)
     elif suffix == '.toml':
-        data = tomllib.loads(raw_text)
+        data = _toml_loads(raw_text, cfg_path)
     elif suffix in ('.yaml', '.yml'):
         try:
             import yaml

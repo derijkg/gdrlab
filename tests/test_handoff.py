@@ -40,10 +40,6 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_vendored_copy_matches_package() -> None:
-    package = (REPO / 'src' / 'gdr' / 'tools' / 'handoff.py').read_text(encoding='utf-8')
-    vendored = (REPO / 'claude' / 'hooks' / 'gdr_handoff.py').read_text(encoding='utf-8')
-    assert vendored == package, 'run: cp src/gdr/tools/handoff.py claude/hooks/gdr_handoff.py'
 
 
 def test_parse_sections_title_and_unknown() -> None:

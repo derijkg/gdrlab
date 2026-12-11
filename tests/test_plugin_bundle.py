@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import shutil
@@ -15,27 +14,25 @@ FINDER = REPO / 'claude' / 'lib' / 'gdr-py'
 LAUNCHER = REPO / 'claude' / 'bin' / 'gdr'
 
 
-def _build_module():  # a script module loaded by path
-    spec = importlib.util.spec_from_file_location('build_plugin', REPO / 'scripts' / 'build_plugin.py')
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+LIB = REPO / 'claude' / 'lib'
 
 
-def test_bundle_matches_sources() -> None:
-    assert _build_module().differences() == [], 'run: python scripts/build_plugin.py'
-
-
-def test_bundle_builds_and_runs_without_the_package(tmp_path: Path) -> None:
-    lib = tmp_path / 'lib'
-    _build_module().build(lib / 'gdr')
-    (lib / 'gdr_main.py').write_text((REPO / 'claude' / 'lib' / 'gdr_main.py').read_text(encoding='utf-8'), encoding='utf-8')
-    proc = subprocess.run([sys.executable, '-I', str(lib / 'gdr_main.py'), '--help'], capture_output=True, text=True,
+def test_plugin_runs_without_site_packages(tmp_path: Path) -> None:
+    # -S: no site-packages, as for a user with a bare Python and nothing installed.
+    proc = subprocess.run([sys.executable, '-I', '-S', str(LIB / 'gdr_main.py'), '--help'], capture_output=True, text=True,
                           cwd=tmp_path, check=False)
     assert proc.returncode == 0, proc.stderr
     names = {line.split()[0] for line in proc.stdout.splitlines() if line.startswith('  ')}
     assert names == {'fetch', 'peek', 'tokens', 'check', 'scripts', 'map', 'export', 'table', 'handoff', 'lib'}
+
+
+def test_every_module_imports_with_the_stdlib_only() -> None:
+    modules = sorted('.'.join(p.relative_to(LIB).with_suffix('').parts).removesuffix('.__init__')
+                     for p in (LIB / 'gdr').rglob('*.py') if '__pycache__' not in p.parts)
+    modules.remove('gdr.tools.tabular')  # needs pyarrow by design; peek --stats and `gdr table` import it lazily
+    code = f'import sys; sys.path.insert(0, {str(LIB)!r})\n' + '\n'.join(f'import {m}' for m in modules)
+    proc = subprocess.run([sys.executable, '-I', '-S', '-c', code], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
 
 
 def _sh(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:

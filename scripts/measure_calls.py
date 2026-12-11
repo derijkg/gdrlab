@@ -21,7 +21,7 @@ READ_LINES = 2000  # Claude Code's Read returns at most 2000 lines, each prefixe
 # Claude Code docs pages that WebFetch returned whole in gdr's own sessions (44-48k chars each, 2026-12-11).
 DOCS_PAGES = ['https://code.claude.com/docs/en/settings', 'https://code.claude.com/docs/en/costs',
               'https://code.claude.com/docs/en/prompt-caching', 'https://code.claude.com/docs/en/plugins-reference']
-MAP_PACKAGE = 'src/gdr/tools/library'
+MAP_PACKAGE = 'claude/lib/gdr/tools/library'
 
 
 @dataclass

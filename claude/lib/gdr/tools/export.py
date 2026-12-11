@@ -34,7 +34,6 @@ EXCLUDE_FILES: frozenset[str] = frozenset({
     'codebase.md', 'codebase.xml', 'codebase.json', 'codebase.yaml',
     'codebase_linkage.md', 'codebase_linkage.json', 'codebase_linkage.xml', 'codebase_linkage.yaml',
     'evaluation_summary.json', '.DS_Store', 'Thumbs.db', 'README.md', 'TODO.md', 'profile_data.py',
-    'gdr_handoff.py',  # plugin's vendored copy of gdr/tools/handoff.py; would double map/export output
 })
 EXCLUDE_FILE_PREFIXES: tuple[str, ...] = ('codebase_',)
 IGNORED_CONSTANTS: frozenset[str] = frozenset({

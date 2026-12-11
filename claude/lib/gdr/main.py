@@ -2,15 +2,11 @@
 from __future__ import annotations
 
 import importlib
-import importlib.util
 import sys
 from collections.abc import Callable, Sequence
-from pathlib import Path
 from typing import Any
 
 from .core.cli import auto_cli
-
-_PACKAGE = Path(__file__).resolve().parent
 
 # name -> ("module:function", one-line summary). Function commands are bound by auto_cli.
 COMMANDS: dict[str, tuple[str, str]] = {
@@ -21,18 +17,10 @@ COMMANDS: dict[str, tuple[str, str]] = {
     'scripts': ('gdr.tools.scripts:scripts', 'Reusable project scripts + gdr commands, one line each'),
     'map': ('gdr.tools.map:map', 'Codebase outline: symbols + line numbers, docs, imports, dependents'),
     'export': ('gdr.tools.export:export', 'Export codebase source / linkage graph for LLM context'),
-    'runs': ('gdr.tools.runs:runs', 'List recorded runs under outputs/'),
-    'inspect': ('gdr.tools.runs:inspect', "Print a run's manifest"),
-    'diff': ('gdr.tools.runs:diff', 'Diff params, metrics and artifacts of two runs'),
-    'logs': ('gdr.tools.runs:logs', "Print a run's log"),
-    'replay': ('gdr.tools.runs:replay', "Print (or execute) a run's recorded command"),
-    'init': ('gdr.tools.workspace:init', 'Scaffold a gdr workspace'),
-    'doctor': ('gdr.tools.workspace:doctor', 'Project root, git state and environment info'),
 }
 # name -> ("module:main", summary). Group commands own their sub-commands: main(argv, prog).
 GROUPS: dict[str, tuple[str, str]] = {
     'table': ('gdr.tools.tabular:main', 'Tabular data: profile, sanitize, cast, dedup'),
-    'audit': ('gdr.tools.auditkit.cli:main', 'Data audits: run, shadow, drift, triage, inspect-item'),
     'handoff': ('gdr.tools.handoff:main', 'Session handoff: show, write, working-set, status-line'),
     'lib': ('gdr.tools.library.cli:main', 'Paper library: add, search, toc, read, note, list, doctor'),
 }
@@ -44,17 +32,8 @@ def _load(ref: str) -> Callable[..., Any]:
 
 
 def available() -> dict[str, tuple[str, str]]:
-    """Commands and groups whose module is present: the plugin bundles only the token-saving subset."""
-    return {name: entry for name, entry in [*COMMANDS.items(), *GROUPS.items()] if _present(entry[0].split(':')[0])}
-
-
-def _present(module: str) -> bool:
-    """True if ``module`` is part of this copy of gdr (an editable install elsewhere may resolve modules it lacks)."""
-    try:
-        spec = importlib.util.find_spec(module)
-    except ModuleNotFoundError:  # a parent package is missing
-        return False
-    return spec is not None and spec.origin is not None and Path(spec.origin).resolve().is_relative_to(_PACKAGE)
+    """Every command and group, by name."""
+    return {**COMMANDS, **GROUPS}
 
 
 def _help() -> str:

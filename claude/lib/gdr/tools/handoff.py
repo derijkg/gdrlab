@@ -1,8 +1,7 @@
 """Session handoff: save working state before /clear and restore it after; steer compaction summaries. Stdlib only.
 
-This file is vendored verbatim into the plugin as claude/hooks/gdr_handoff.py (the hooks run under a
-bare `python` that may not have gdr installed); tests/test_handoff.py fails if the two copies differ.
-Only `working_set` needs the gdr package, and imports it lazily.
+claude/hooks/handoff_hook.py runs it under a bare Python with nothing installed. Only `working_set` needs the rest
+of gdr (map, export), and imports it lazily.
 """
 from __future__ import annotations
 

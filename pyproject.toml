@@ -4,35 +4,29 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gdr"
-version = "0.2.0"
-description = "Lightweight workspace, CLI, config, pathing, and run provenance toolkit."
+version = "0.6.0"
+description = "Bounded tools for Claude Code: code outlines, data previews, check runs, docs by section, session handoff, token reports."
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = [
-    "pyyaml>=6.0",
-    "tomli>=2.0; python_version < '3.11'",
-]
+# Stdlib only: the Claude Code plugin runs this package from claude/lib without installing anything.
+dependencies = []
 
 [project.optional-dependencies]
 tabular = ["pyarrow>=15"]
+# TOML configs on Python 3.10 (3.11+ has tomllib); YAML configs.
+config = ["tomli>=2.0; python_version < '3.11'", "pyyaml>=6.0"]
 # PDF -> markdown for `gdr lib add file.pdf` and arXiv papers without HTML. AGPL-licensed.
 pdf = ["pymupdf4llm"]
-all = ["gdr[tabular]"]
-dev = ["gdr[tabular]", "numpy", "pytest>=8", "ruff", "pyright", "pyarrow-stubs"]
+dev = ["gdr[tabular,config]", "numpy", "pytest>=8", "ruff", "pyright", "pyarrow-stubs"]
 
 [project.scripts]
 gdr = "gdr.main:main"
-# Deprecated aliases (use `gdr table|audit|export`); remove in 0.3.
-gdr-audit = "gdr.tools.auditkit.cli:main"
-gdr-table = "gdr.tools.tabular:main"
-gdr-export = "gdr.tools.export:cli"
 
 [tool.setuptools.packages.find]
-where = ["src"]
-
-[tool.setuptools.package-data]
-"gdr.templates" = ["claude/*.md", "claude/*.tmpl", "claude/rules/*.md"]
+# The source lives inside the plugin, which can only ship files under its own folder.
+where = ["claude/lib"]
+include = ["gdr*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -42,21 +36,20 @@ markers = ["network: needs internet; run with GDR_NETWORK_TESTS=1"]
 [tool.ruff]
 line-length = 160
 target-version = "py310"
-# Bundled copies of src/gdr (scripts/build_plugin.py): checked as their sources.
-extend-exclude = ["claude/lib/gdr"]
+# First-party imports: gdr lives in the plugin folder.
+src = [".", "claude/lib"]
 
 [tool.ruff.lint]
 # typing.Self needs 3.11; gdr supports 3.10 without typing_extensions.
 ignore = ["PYI019", "PYI034"]
 
 [tool.ruff.lint.per-file-ignores]
-# Rule callables are user code: any exception becomes a quarantine record with its message.
-"src/gdr/tools/auditkit/engine.py" = ["BLE001"]
 # Hooks must fail open; tests use asserts and private helpers.
 "claude/hooks/*.py" = ["BLE001"]
-# Handoff core is vendored into claude/hooks/ and runs as a hook (fail open).
-"src/gdr/tools/handoff.py" = ["BLE001"]
+# The handoff core runs inside a hook (fail open).
+"claude/lib/gdr/tools/handoff.py" = ["BLE001"]
 
 [tool.pyright]
-include = ["src", "tests", "claude/hooks"]
+include = ["claude/lib", "claude/hooks", "tests"]
+extraPaths = ["claude/lib"]
 pythonVersion = "3.10"
