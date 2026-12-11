@@ -1,4 +1,4 @@
-"""SessionStart / PreCompact / PostCompact hook: restore and save session handoff state.
+"""SessionStart / PreCompact hook: restore the session handoff and steer compaction summaries.
 
 Logic lives in gdr_handoff.py, a verbatim copy of src/gdr/tools/handoff.py (stdlib only), so this
 runs under any python without gdr installed. Fails open.

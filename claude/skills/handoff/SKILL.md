@@ -49,11 +49,12 @@ EOF
 
 ## Resuming
 
-- After /clear or compaction, a hook has already put the core (Goal, Next step, Dead ends, Pending) in context.
+- After /clear, a hook has already put the core (Goal, Next step, Dead ends, Pending) in context.
   WARN lines name the files changed since the handoff: re-verify claims about those before acting on them.
 - More detail: `gdr handoff show --section decisions` (prefix match), or `--full`.
 - Code: `gdr handoff working-set` outlines only the files changed on this branch. Then Read with offset/limit
   at the lines it gives. Do not re-explore the repo.
 - A one-line "[gdr] Handoff ..." pointer at startup: run `gdr handoff show` only if the user's request continues
-  that work. Otherwise ignore it.
+  that work. Otherwise ignore it. After compaction the summary already carries the state: read single sections
+  (`--section`) only when it lacks one.
 - Do not redo anything listed under Dead ends without new information.

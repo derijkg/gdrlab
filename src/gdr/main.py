@@ -27,7 +27,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
 GROUPS: dict[str, tuple[str, str]] = {
     'table': ('gdr.tools.tabular:main', 'Tabular data: profile, sanitize, cast, dedup'),
     'audit': ('gdr.tools.auditkit.cli:main', 'Data audits: run, shadow, drift, triage, inspect-item'),
-    'handoff': ('gdr.tools.handoff:main', 'Session handoff: show, write, working-set, snapshot, status-line'),
+    'handoff': ('gdr.tools.handoff:main', 'Session handoff: show, write, working-set, status-line'),
     'lib': ('gdr.tools.library.cli:main', 'Paper library: add, search, toc, read, note, list, doctor'),
 }
 

@@ -35,7 +35,7 @@ The plugin is installed once per machine, from inside Claude Code:
 | `gdr runs` / `inspect` / `diff` / `logs` / `replay` | Browse, compare and re-run recorded runs in `outputs/` |
 | `gdr table profile\|sanitize\|cast\|dedup` | Tabular cleaning (needs `[tabular]`) |
 | `gdr audit ...` | Rule-based data audits with quarantine and drift checks |
-| `gdr handoff show\|write\|working-set\|snapshot\|status-line` | Save and restore session state across `/clear` and compaction (see below) |
+| `gdr handoff show\|write\|working-set\|status-line` | Save session state before `/clear` and restore it after; steer compaction (see below) |
 | `gdr lib add\|search\|toc\|read\|note\|list\|doctor` | Paper library: arXiv/PDF to markdown with an outline, full-text search, bounded section reads, validated notes |
 | `gdr init [--claude]` / `doctor` | Scaffold a workspace and/or Claude Code project files / show root, git and env info |
 
@@ -84,7 +84,7 @@ two runs and `gdr replay` to re-run one.
 |---|---|
 | `hooks/guard.py` | Blocks Read/`cat` of binary data and of large csv/jsonl/json/log/ipynb files, and names the `gdr peek` command to use instead; full reads of a library `source.md` are redirected to `gdr lib toc`/`read`. A Read with an explicit line limit is allowed, and `GDR_GUARD=off` disables the guard. If the guard errors, it lets the action through. |
 | `hooks/ruff_on_edit.py` | After each `.py` edit, reports real errors only (syntax, undefined names). Unused imports and variables are left to `gdr check`. `GDR_RUFF` sets the ruff executable (needed with conda when no env is active); `GDR_RUFF_SELECT` / `GDR_RUFF_IGNORE` change the rules. |
-| `hooks/handoff_hook.py` | SessionStart: after `/clear` or compaction, loads the handoff core; on a fresh start, prints a one-line pointer. PreCompact: saves git facts and recent prompts to `.claude/handoff/auto.md` and tells the summarizer what to keep. PostCompact: saves the summary. |
+| `hooks/handoff_hook.py` | SessionStart: after `/clear`, loads the handoff core; on a fresh start or after compaction, prints a one-line pointer. PreCompact: tells the summarizer what to keep (Claude Code uses the hook's stdout as compaction instructions). Nothing is written: the transcript already stores the summary. |
 | `skills/gdr-tools` | Tells Claude when to use each command |
 | `skills/research-library` | Search notes, then read sections, then delegate whole papers to `paper-reader` |
 | `agents/paper-reader` | Reads one paper in its own context, writes notes via `gdr lib note`, returns the TL;DR and the answer |
@@ -99,7 +99,8 @@ The hooks use only the standard library and run with `python` on PATH. `claude/h
 1. When the status line turns red (`ctx 75% -> /handoff`), run `/handoff`, then `/clear`.
 2. The new session starts with the handoff core already in context. Claude pulls more with `gdr handoff show --section ...`
    and `gdr handoff working-set` instead of re-exploring.
-3. If auto-compaction fires first, the PreCompact hook keeps a snapshot in `.claude/handoff/auto.md`.
+3. If auto-compaction fires first, the PreCompact hook tells the summary to keep decisions, dead ends, the next step and
+   code anchors; afterwards a one-line pointer names the handoff.
 
 `.claude/handoff/` ignores itself in git. Status line, in `~/.claude/settings.json`:
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 
@@ -116,36 +115,17 @@ def test_show_without_handoff(repo: Path) -> None:
     assert h.render_pointer(repo) is None
 
 
-def _transcript(path: Path) -> Path:
-    rows = [
-        {'type': 'user', 'message': {'role': 'user', 'content': '<ide_opened_file>x.py</ide_opened_file>fix the parser'}},
-        {'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': 'meta noise'}},
-        {'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'content': 'tool noise'}]}},
-        {'type': 'assistant', 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': 'Done; next is tests.'}]}},
-        {'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'text', 'text': '<system-reminder>r</system-reminder>'}]}},
-    ]
-    path.write_text('\n'.join(json.dumps(r) for r in rows) + '\nnot json\n', encoding='utf-8')
-    return path
-
-
-def test_read_transcript_filters_noise(tmp_path: Path) -> None:
-    prompts, last, notes = h.read_transcript(_transcript(tmp_path / 't.jsonl'))
-    assert prompts == ['fix the parser']
-    assert last == 'Done; next is tests.'
-    assert notes == ['1 unparseable transcript line(s) skipped']
-
-
 def test_hook_flow(repo: Path) -> None:
-    transcript = _transcript(repo / 't.jsonl')
-    out = h.run_hook({'hook_event_name': 'PreCompact', 'trigger': 'auto', 'cwd': str(repo), 'transcript_path': str(transcript)})
-    assert out == h.COMPACT_INSTRUCTIONS
-    assert 'fix the parser' in (repo / '.claude' / 'handoff' / 'auto.md').read_text(encoding='utf-8')
-    h.run_hook({'hook_event_name': 'PostCompact', 'cwd': str(repo), 'compact_summary': 'we did X'})
-    assert 'we did X' in (repo / '.claude' / 'handoff' / 'compact-summary.md').read_text(encoding='utf-8')
-    assert 'pre-compaction snapshot' in h.run_hook({'hook_event_name': 'SessionStart', 'source': 'clear', 'cwd': str(repo)})
+    assert h.run_hook({'hook_event_name': 'PreCompact', 'trigger': 'auto', 'cwd': str(repo)}) == h.COMPACT_INSTRUCTIONS
+    assert h.run_hook({'hook_event_name': 'PostCompact', 'cwd': str(repo), 'compact_summary': 'we did X'}) == ''
+    assert not (repo / '.claude').exists()  # compaction writes nothing: the transcript keeps the summary
+    assert h.run_hook({'hook_event_name': 'SessionStart', 'source': 'clear', 'cwd': str(repo)}) == ''
     h.write_handoff(GOOD, repo)
     assert h.run_hook({'hook_event_name': 'SessionStart', 'source': 'startup', 'cwd': str(repo)}).startswith('[gdr] Handoff "fix parser"')
-    assert '## Goal' in h.run_hook({'hook_event_name': 'SessionStart', 'source': 'compact', 'cwd': str(repo)})
+    after_compact = h.run_hook({'hook_event_name': 'SessionStart', 'source': 'compact', 'cwd': str(repo)})
+    assert after_compact.startswith('[gdr] Handoff "fix parser"') and 'gdr handoff show --section' in after_compact
+    assert '## Goal' not in after_compact
+    assert '## Goal' in h.run_hook({'hook_event_name': 'SessionStart', 'source': 'clear', 'cwd': str(repo)})
     assert h.run_hook({'hook_event_name': 'SessionStart', 'source': 'resume', 'cwd': str(repo)}) == ''
 
 

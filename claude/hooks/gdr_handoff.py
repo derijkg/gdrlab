@@ -1,4 +1,4 @@
-"""Session handoff: save working state before /clear or compaction and restore it after. Stdlib only.
+"""Session handoff: save working state before /clear and restore it after; steer compaction summaries. Stdlib only.
 
 This file is vendored verbatim into the plugin as claude/hooks/gdr_handoff.py (the hooks run under a
 bare `python` that may not have gdr installed); tests/test_handoff.py fails if the two copies differ.
@@ -12,7 +12,6 @@ import os
 import re
 import subprocess
 import sys
-from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -20,8 +19,6 @@ from typing import Annotated, Any
 
 HANDOFF_DIR = Path('.claude') / 'handoff'
 HANDOFF_FILE = 'HANDOFF.md'
-AUTO_FILE = 'auto.md'
-SUMMARY_FILE = 'compact-summary.md'
 
 SECTIONS: tuple[str, ...] = ('Goal', 'Next step', 'Dead ends', 'Pending', 'Decisions', 'State', 'Files', 'Open questions')
 CORE: tuple[str, ...] = SECTIONS[:4]
@@ -30,15 +27,9 @@ MAX_LINES = 100
 MAX_CHARS = 8000
 SHOW_CHARS = 6000
 STALE_DAYS = 7
-PROMPT_CHARS = 300
-ASSISTANT_CHARS = 1500
 
 STAMP_RE = re.compile(r'^<!-- gdr-handoff: (.*?) -->[ \t]*\r?\n?', re.MULTILINE)
 ANCHOR_RE = re.compile(r'`([\w./\\-]+\.py)::([\w.]+)`')
-TAG_RE = re.compile(
-    r'<(ide_opened_file|ide_selection|system-reminder|local-command-caveat|local-command-stdout|command-name|command-message|command-args)>.*?</\1>',
-    re.DOTALL,
-)
 COMPACT_INSTRUCTIONS = (
     'When summarizing, preserve verbatim: (1) decisions with their reasons, including rejected options; '
     '(2) approaches that failed and why (dead ends); (3) the exact next step; (4) code anchors as path.py::symbol; '
@@ -329,9 +320,7 @@ def render_show(root: Path, sections: list[str] | None = None, full: bool = Fals
     """Handoff core (or chosen sections) under a live git header, with anchors resolved to current lines."""
     handoff = _load(root)
     if handoff is None:
-        auto = handoff_dir(root) / AUTO_FILE
-        hint = f' A pre-compaction snapshot exists: {auto.relative_to(root).as_posix()}' if auto.is_file() else ''
-        return f'No handoff at {(HANDOFF_DIR / HANDOFF_FILE).as_posix()}. Write one with /handoff.{hint}'
+        return f'No handoff at {(HANDOFF_DIR / HANDOFF_FILE).as_posix()}. Write one with /handoff.'
     written, age_days, epoch = _age(handoff.stamp.get('written'))
     since = handoff.stamp.get('head')
     facts = git_facts(root, since if since and since != '-' else None, epoch)
@@ -369,8 +358,8 @@ def render_show(root: Path, sections: list[str] | None = None, full: bool = Fals
     return _cap('\n'.join(out), max_chars - 200) + '\n' + '\n'.join(footer)
 
 
-def render_pointer(root: Path) -> str | None:
-    """One line for a fresh session: what handoff exists and how to load it."""
+def render_pointer(root: Path, compacted: bool = False) -> str | None:
+    """One line for a fresh or just-compacted session: what handoff exists and how to load it."""
     handoff = _load(root)
     if handoff is None:
         return None
@@ -387,80 +376,9 @@ def render_pointer(root: Path) -> str | None:
     if branch not in ('-', facts.branch):
         bits.append(f'written on {branch}, now on {facts.branch}')
     extra = f' ({"; ".join(bits)})' if bits else ''
-    return f'[gdr] Handoff "{handoff.title}" from {written} on {branch}{extra}. If the user continues that work, load it: gdr handoff show'
-
-
-# --------------------------------------------------------------------------- transcript + snapshot
-
-
-def _text_of(content: Any) -> str:
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return '\n'.join(str(b.get('text', '')) for b in content if isinstance(b, dict) and b.get('type') == 'text')
-    return ''
-
-
-def read_transcript(path: Path, n_prompts: int = 5) -> tuple[list[str], str, list[str]]:
-    """Last ``n_prompts`` user prompts (IDE/system tags stripped), the last assistant text, and notes on skipped lines."""
-    prompts: deque[str] = deque(maxlen=n_prompts)
-    last_assistant = ''
-    bad = 0
-    notes: list[str] = []
-    try:
-        with path.open(encoding='utf-8', errors='replace') as fh:
-            for line in fh:
-                try:
-                    rec = json.loads(line)
-                except json.JSONDecodeError:
-                    bad += 1
-                    continue
-                if not isinstance(rec, dict) or rec.get('isSidechain') or rec.get('isMeta'):
-                    continue
-                msg = rec.get('message')
-                if not isinstance(msg, dict):
-                    continue
-                if rec.get('type') == 'user' and msg.get('role') == 'user':
-                    text = TAG_RE.sub('', _text_of(msg.get('content'))).strip()
-                    if text:
-                        prompts.append(text if len(text) <= PROMPT_CHARS else text[:PROMPT_CHARS] + ' [...]')
-                elif rec.get('type') == 'assistant':
-                    text = _text_of(msg.get('content')).strip()
-                    if text:
-                        last_assistant = text
-    except OSError as exc:
-        notes.append(f'transcript unreadable: {exc}')
-    if bad:
-        notes.append(f'{bad} unparseable transcript line(s) skipped')
-    if len(last_assistant) > ASSISTANT_CHARS:
-        last_assistant = last_assistant[:ASSISTANT_CHARS] + ' [...]'
-    return list(prompts), last_assistant, notes
-
-
-def render_snapshot(root: Path, transcript: Path | None = None, n_prompts: int = 5) -> str:
-    facts = git_facts(root)
-    out = [f'# Auto snapshot (pre-compaction) {_now()}', '', '## Git', f'branch {facts.branch or "-"} @ {facts.head or "-"}']
-    log = _git(root, 'log', '--oneline', '-5')
-    out.append('recent commits:\n' + (log or '(none / not a git repo)'))
-    if facts.uncommitted:
-        shown = facts.uncommitted[:30]
-        more = f'\n  ... {len(facts.uncommitted) - 30} more' if len(facts.uncommitted) > 30 else ''
-        out.append('uncommitted:\n' + '\n'.join(f'  {p}' for p in shown) + more)
-    notes: list[str] = []
-    if transcript is not None:
-        prompts, last_assistant, notes = read_transcript(transcript, n_prompts)
-        out += ['', '## Recent user prompts (oldest first)', *(f'- {p}' for p in prompts)]
-        if last_assistant:
-            out += ['', '## Last assistant message', last_assistant]
-    if notes:
-        out += ['', '## Notes', *(f'- {n}' for n in notes)]
-    return '\n'.join(out) + '\n'
-
-
-def save_snapshot(root: Path, transcript: Path | None = None) -> Path:
-    target = _ensure_dir(root) / AUTO_FILE
-    target.write_text(render_snapshot(root, transcript), encoding='utf-8')
-    return target
+    hint = ('The compaction summary carries the current state; read single sections only if it lacks one: gdr handoff show --section NAME'
+            if compacted else 'If the user continues that work, load it: gdr handoff show')
+    return f'[gdr] Handoff "{handoff.title}" from {written} on {branch}{extra}. {hint}'
 
 
 # --------------------------------------------------------------------------- status line
@@ -490,29 +408,25 @@ def render_status(data: dict[str, Any], warn: int = 60, crit: int = 75) -> str:
 
 
 def run_hook(payload: dict[str, Any]) -> str:
-    """Handle a SessionStart / PreCompact / PostCompact payload; return text for stdout ('' for none)."""
+    """Handle a SessionStart or PreCompact payload; return text for stdout ('' for none).
+
+    SessionStart: the handoff core after /clear; a one-line pointer on startup and after compaction, because the
+    summary already carries the state and the file can be older than it. PreCompact: Claude Code uses stdout as
+    instructions for the summary. The transcript keeps the summary itself, so nothing is written to disk.
+    """
     event = payload.get('hook_event_name')
-    root = project_root(payload.get('cwd'))
-    in_project = handoff_dir(root).is_dir() or _git(root, 'rev-parse', '--git-dir') is not None
-    if event == 'SessionStart':
-        source = payload.get('source')
-        if source == 'startup':
-            return render_pointer(root) or ''
-        if source in ('clear', 'compact') and (handoff_dir(root) / HANDOFF_FILE).is_file():
-            return render_show(root)
-        if source == 'clear' and (handoff_dir(root) / AUTO_FILE).is_file():
-            return f'[gdr] No handoff, but a pre-compaction snapshot exists: {(HANDOFF_DIR / AUTO_FILE).as_posix()}'
-        return ''
     if event == 'PreCompact':
-        if in_project:
-            transcript = payload.get('transcript_path')
-            save_snapshot(root, Path(transcript) if transcript else None)
         return COMPACT_INSTRUCTIONS
-    if event == 'PostCompact':
-        summary = payload.get('compact_summary')
-        if in_project and isinstance(summary, str) and summary.strip():
-            (_ensure_dir(root) / SUMMARY_FILE).write_text(f'# Compaction summary {_now()}\n\n{summary.strip()}\n', encoding='utf-8')
+    if event != 'SessionStart':
         return ''
+    root = project_root(payload.get('cwd'))
+    source = payload.get('source')
+    if source == 'startup':
+        return render_pointer(root) or ''
+    if source == 'compact':
+        return render_pointer(root, compacted=True) or ''
+    if source == 'clear' and (handoff_dir(root) / HANDOFF_FILE).is_file():
+        return render_show(root)
     return ''
 
 
@@ -605,14 +519,6 @@ def working_set(
     print(_cap(f'{header}\n{body}'.rstrip(), max_chars))
 
 
-def snapshot(
-    transcript: Annotated[Path | None, 'Session transcript (.jsonl) to pull recent prompts from'] = None,
-    root: Annotated[Path | None, 'Override detected project root'] = None,
-) -> None:
-    """Save git facts (and recent prompts) to .claude/handoff/auto.md, as the PreCompact hook does."""
-    print(f'wrote {save_snapshot(_root(root), transcript)}')
-
-
 def status_line(
     warn: Annotated[int, 'Context % at which to turn yellow'] = 60,
     crit: Annotated[int, 'Context % at which to turn red and suggest /handoff'] = 75,
@@ -629,7 +535,7 @@ def status_line(
 def main(argv: list[str] | None = None, prog: str = 'gdr handoff') -> None:
     from gdr.core.cli import auto_cli
 
-    auto_cli([show, write, working_set, snapshot, status_line], prog=prog, argv=argv)
+    auto_cli([show, write, working_set, status_line], prog=prog, argv=argv)
 
 
 if __name__ == '__main__':
