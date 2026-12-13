@@ -6,7 +6,7 @@ import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from gdr.core.paths import default_run_name, outputs_dir
+from gdrlab.core.paths import default_run_name, outputs_dir
 
 FILE_LOG_FORMAT = '%(asctime)s [%(levelname)s] %(name)s: %(message)s'
 CONSOLE_LOG_FORMAT = '%(asctime)s [%(levelname)s] %(name)s: %(message)s'

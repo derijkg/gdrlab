@@ -19,10 +19,10 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, TypeVar
 
-from gdr.core.cli import CliHook, RunContext, auto_cli, json_default
-from gdr.core.paths import outputs_dir
-from gdr.core.repro import collect_environment, seed_everything
-from gdr.core.repro import git_metadata as _git_metadata
+from gdrlab.core.cli import CliHook, RunContext, auto_cli, json_default
+from gdrlab.core.paths import outputs_dir
+from gdrlab.core.repro import collect_environment, seed_everything
+from gdrlab.core.repro import git_metadata as _git_metadata
 
 from .logger import DEFAULT_QUIET_LOGGERS, RunLogScope
 
@@ -103,7 +103,7 @@ def active_session() -> RunSession | None:
 def current_run() -> RunSession:
     session = _ACTIVE_SESSION.get()
     if session is None:
-        raise NoActiveRunError('No active RunSession. Run via gdr.run_cli(...) or enter `with RunSession(...):`.')
+        raise NoActiveRunError('No active RunSession. Run via gdrlab.run_cli(...) or enter `with RunSession(...):`.')
     return session
 
 
@@ -267,13 +267,13 @@ class RunSession:
                 quiet_loggers=self.quiet_loggers,
             )
             self._log_scope.enter()
-            self.logger = logging.getLogger(f'gdr.run.{self.name}')
+            self.logger = logging.getLogger(f'gdrlab.run.{self.name}')
             self.logger.setLevel(self.level)
         else:
             from .logger import get_logger
 
             self.logger, _ = get_logger(
-                f'gdr.run.{self.name}.{self.run_id}',
+                f'gdrlab.run.{self.name}.{self.run_id}',
                 log_dir=self.out_dir,
                 filename=self.name,
                 level=self.level,

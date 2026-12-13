@@ -4,8 +4,7 @@
 
 ## Environment
 - Conda env `$env_name`. In bash call `$python` directly (`conda activate` may not work).
-- `gdr` below means `$python -m gdr`.
-- Verify with `gdr check` (ruff + pyright + pytest, failures only); narrow with `--paths` or `--pytest-args`.
+- Verify with `sparing check` (ruff + pyright + pytest in this env, failures only).
 
 ## Layout
 $layout
@@ -14,12 +13,8 @@ $layout
 <!-- TODO: where data lives, what is raw and immutable, sensitivity (personal data?), size. -->
 
 ## Tools
-- `gdr map [PATH]` before opening unfamiliar code; `gdr peek PATH` before reading or parsing a data file, notebook or log.
-- Before writing a helper or verification script, run `gdr scripts`; reuse or extend. Save reusable ones in `scripts/` with a one-line module docstring.
+- The sparing plugin's skills describe the tools for code, data and docs; they are not repeated here.
 - Scripts that produce results run through `gdrlab.run_cli` so each run gets a manifest; compare runs with `gdrlab runs` and `gdrlab diff`.
-- Session state: a handoff in context comes from `.claude/handoff/`; get more with `gdr handoff show --section NAME` and
-  `gdr handoff working-set` instead of re-exploring. Save state with `/handoff` before `/clear`.
-- Papers: `gdr lib search` / `toc` / `read --section`; never read a whole paper; delegate full reads to `paper-reader`.
 
 ## Do not
 <!-- TODO: files or directories Claude must not modify. -->

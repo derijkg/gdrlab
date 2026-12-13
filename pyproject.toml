@@ -5,13 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gdrlab"
 version = "0.1.0"
-description = "Run provenance (run_cli, RunSession), run comparison and data audits, on top of gdr."
+description = "Run provenance (run_cli, RunSession), run comparison, data audits, tabular cleaning and codebase export."
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-# Install gdr first from its repo (pip install -e path/to/gdr): a bare "gdr" would be looked up on PyPI.
 dependencies = [
-    "gdr>=0.6",
     "pyyaml>=6.0",
     "tomli>=2.0; python_version < '3.11'",
 ]
@@ -27,7 +25,7 @@ gdrlab = "gdrlab.main:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"gdrlab.templates" = ["claude/*.tmpl", "claude/rules/*.md"]
+"gdrlab.templates" = ["claude/*.tmpl", "claude/rules/*.md", "claude/agents/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

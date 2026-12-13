@@ -6,7 +6,7 @@ import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from gdr.core.cli import auto_cli
+from gdrlab.core.cli import auto_cli
 
 # name -> ("module:function", one-line summary). Function commands are bound by auto_cli.
 COMMANDS: dict[str, tuple[str, str]] = {
@@ -17,10 +17,12 @@ COMMANDS: dict[str, tuple[str, str]] = {
     'replay': ('gdrlab.runs:replay', "Print (or execute) a run's recorded command"),
     'init': ('gdrlab.workspace:init', 'Scaffold a workspace and/or Claude Code project files'),
     'doctor': ('gdrlab.workspace:doctor', 'Project root, git state and environment info'),
+    'export': ('gdrlab.tools.export:export', 'Export codebase source or linkage graph to a file (terminal use; large)'),
 }
 # name -> ("module:main", summary). Group commands own their sub-commands: main(argv, prog).
 GROUPS: dict[str, tuple[str, str]] = {
     'audit': ('gdrlab.auditkit.cli:main', 'Data audits: run, shadow, drift, triage, inspect-item'),
+    'table': ('gdrlab.tools.tabular:main', 'Tabular data: profile, sanitize, cast, dedup'),
 }
 
 

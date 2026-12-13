@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
-from gdr.core.paths import find_project_root
-from gdr.core.repro import collect_environment, git_metadata
+from gdrlab.core.paths import find_project_root
+from gdrlab.core.repro import collect_environment, git_metadata
 
 _STARTER_EXAMPLE = '''from __future__ import annotations
 import logging
@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 @dataclass
 class ExampleConfig:
     seed: int = 42
-    message: str = "hello from gdr"
+    message: str = "hello from gdrlab"
     steps: int = 3
 
 
@@ -56,7 +56,7 @@ def init(
     profile: Annotated[Literal['minimal', 'lib', 'data'], 'Rules set for --claude: minimal=python, lib=+tests, data=+data/notebooks'] = 'data',
     raw_data: Annotated[bool, 'Deny edits to data/raw/ even if it does not exist yet'] = False,
 ) -> None:
-    """Scaffold a gdr workspace and/or Claude Code project files. Existing files are kept unless --force."""
+    """Scaffold a gdrlab workspace and/or Claude Code project files. Existing files are kept unless --force."""
     root = path.resolve()
     if workspace if workspace is not None else not claude:
         _init_workspace(root, name=name, force=force)
@@ -65,7 +65,7 @@ def init(
 
         for rel, action in scaffold_claude(root, profile=profile, raw_data=raw_data, force=force):
             print(f'  {rel}: {action}')
-        print('Next: fill the TODOs in CLAUDE.md; in Claude Code run `/plugin install gdr@gdr` if the plugin is not installed yet.')
+        print('Next: fill the TODOs in CLAUDE.md; in Claude Code run `/plugin install sparing@sparing` if the plugin is not installed yet.')
 
 
 def _init_workspace(root: Path, *, name: str | None, force: bool) -> None:
@@ -94,7 +94,7 @@ def _init_workspace(root: Path, *, name: str | None, force: bool) -> None:
             if existing_lines and existing_lines[-1].strip():
                 fh.write('\n')
             fh.write('\n'.join(to_add) + '\n')
-    print(f'Initialized gdr workspace in {root}')
+    print(f'Initialized gdrlab workspace in {root}')
     print('Try: python scripts/example.py --from-config-cli configs/example.toml')
 
 

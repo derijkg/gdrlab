@@ -139,7 +139,7 @@ class AuditReport(Generic[RawT]):
         try:
             import pyarrow as pa
         except ImportError as exc:
-            raise ImportError("quarantine_to_table requires PyArrow. Install with: pip install 'gdr[tabular]'") from exc
+            raise ImportError("quarantine_to_table requires PyArrow. Install with: pip install 'gdrlab[tabular]'") from exc
         rows = []
         for env in self.quarantine:
             d = asdict(env)

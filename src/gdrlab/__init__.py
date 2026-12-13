@@ -1,8 +1,8 @@
-"""gdrlab: run provenance, run comparison and data audits, on top of gdr's CLI binding, config and paths."""
+"""gdrlab: run provenance, run comparison, data audits and tabular cleaning for research code."""
 from __future__ import annotations
 
-from gdr.core.cli import InvalidEnumChoiceError, RunContext, UnresolvedAnnotationError, auto_cli
-from gdr.core.config import (
+from gdrlab.core.cli import CliHook, InvalidEnumChoiceError, RunContext, UnresolvedAnnotationError, auto_cli, json_default
+from gdrlab.core.config import (
     ConfigError,
     InvalidConfigValueError,
     UnknownConfigKeysError,
@@ -10,7 +10,7 @@ from gdr.core.config import (
     coerce_dataclass,
     load_config_file,
 )
-from gdr.core.paths import (
+from gdrlab.core.paths import (
     find_project_root,
     latest_artifact,
     latest_run_dir,
@@ -19,7 +19,7 @@ from gdr.core.paths import (
     outputs_dir,
     workspace_path,
 )
-from gdr.core.repro import collect_environment, git_metadata, seed_everything
+from gdrlab.core.repro import collect_environment, git_metadata, seed_everything
 
 from .logger import get_logger
 from .workflow import (
@@ -34,6 +34,7 @@ from .workflow import (
 )
 
 __all__ = [
+    'CliHook',
     'ConfigError',
     'InvalidConfigValueError',
     'InvalidEnumChoiceError',
@@ -53,6 +54,7 @@ __all__ = [
     'find_project_root',
     'get_logger',
     'git_metadata',
+    'json_default',
     'latest_artifact',
     'latest_run_dir',
     'list_runs',

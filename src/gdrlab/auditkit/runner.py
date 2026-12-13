@@ -11,9 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from gdr.core.cli import json_default
-from gdr.core.paths import latest_artifact, outputs_dir
-
+from gdrlab.core.cli import json_default
+from gdrlab.core.paths import latest_artifact, outputs_dir
 from gdrlab.logger import get_logger
 from gdrlab.workflow import active_session
 
@@ -77,7 +76,7 @@ def load_records_from_path(data_path: Path, *, limit: int | None = None) -> Iter
             try:
                 import pyarrow.parquet as pq
             except ImportError as exc:
-                raise ImportError("Reading Parquet files requires PyArrow. Install with: pip install 'gdr[tabular]'") from exc
+                raise ImportError("Reading Parquet files requires PyArrow. Install with: pip install 'gdrlab[tabular]'") from exc
             pf = pq.ParquetFile(path)
             for batch in pf.iter_batches(batch_size=1024):
                 yield from batch.to_pylist()
@@ -191,7 +190,7 @@ def execute_spec(
             import pyarrow as pa
             import pyarrow.parquet as pq
         except ImportError as exc:
-            raise ImportError("valid_format='parquet' requires PyArrow. Install with: pip install 'gdr[tabular]'") from exc
+            raise ImportError("valid_format='parquet' requires PyArrow. Install with: pip install 'gdrlab[tabular]'") from exc
         if valid_rows_buffer:
             tbl = pa.Table.from_pylist(valid_rows_buffer)
         else:
@@ -275,7 +274,7 @@ def audit_table(
     **execute_kwargs: Any,
 ) -> tuple[AuditReport[Any], GateDecision, Path]:
     if clean_sentinels:
-        from gdr.tools.tabular import sanitize_sentinels
+        from gdrlab.tools.tabular import sanitize_sentinels
 
         table = sanitize_sentinels(table)
 

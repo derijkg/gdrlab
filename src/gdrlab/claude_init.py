@@ -1,4 +1,4 @@
-"""Scaffold Claude Code project files: CLAUDE.md, .claude/settings.json, .claude/rules/. Never overwrites unless forced."""
+"""Scaffold Claude Code project files: CLAUDE.md, .claude/settings.json, .claude/rules/, .claude/agents/. Never overwrites unless forced."""
 from __future__ import annotations
 
 import json
@@ -14,13 +14,15 @@ PROFILE_RULES: dict[str, tuple[str, ...]] = {
     'lib': ('python.md', 'tests.md'),
     'data': ('python.md', 'data.md', 'tests.md'),
 }
+# Subagents written to .claude/agents/ per profile.
+PROFILE_AGENTS: dict[str, tuple[str, ...]] = {'data': ('stat-methodologist.md',)}
 # Allowed without a prompt. `handoff` writes only under .claude/handoff/ (self-gitignored); `lib note` only into the
 # paper library. `lib add` (network) still asks.
-READ_ONLY_GDR = (
-    'peek', 'check', 'map', 'scripts', 'export', 'handoff',
+READ_ONLY_SPARING = (
+    'peek', 'check', 'map', 'scripts', 'handoff',
     'lib search', 'lib toc', 'lib read', 'lib list', 'lib note', 'lib doctor',
 )
-READ_ONLY_GDRLAB = ('runs', 'inspect', 'diff', 'logs', 'doctor')
+READ_ONLY_GDRLAB = ('runs', 'inspect', 'diff', 'logs', 'doctor', 'table profile')
 LAYOUT_SKIP = frozenset({'outputs', 'build', 'dist', 'node_modules', 'venv', 'env', '__pycache__'})
 LAYOUT_LIMIT = 12
 
@@ -55,11 +57,16 @@ def _layout(root: Path) -> str:
     return '\n'.join(lines)
 
 
-def _gdr_marketplace() -> Path | None:
-    """Repo root holding .claude-plugin/marketplace.json, if gdr is an editable install of that repo."""
-    import gdr  # the plugin's repo: <repo>/claude/lib/gdr/__init__.py
-
-    for candidate in Path(gdr.__file__).resolve().parents[1:4]:
+def _sparing_marketplace() -> Path | None:
+    """Repo root holding .claude-plugin/marketplace.json, if sparing is an editable install of that repo."""
+    try:
+        import sparing  # optional: the plugin's repo, <repo>/claude/lib/sparing/__init__.py
+    except ImportError:
+        return None
+    sparing_file = getattr(sparing, '__file__', None)
+    if not sparing_file:
+        return None
+    for candidate in Path(sparing_file).resolve().parents[1:4]:
         if (candidate / '.claude-plugin' / 'marketplace.json').is_file():
             return candidate
     return None
@@ -67,9 +74,9 @@ def _gdr_marketplace() -> Path | None:
 
 def build_settings(root: Path, python: Path, *, raw_data: bool) -> dict[str, Any]:
     py = _posix(python)
-    gdr_cmds = [f'{prefix} {cmd}' for prefix in ('gdr', f'{py} -m gdr') for cmd in READ_ONLY_GDR]
-    gdr_cmds += [f'{prefix} {cmd}' for prefix in ('gdrlab', f'{py} -m gdrlab') for cmd in READ_ONLY_GDRLAB]
-    allow = [rule for cmd in gdr_cmds for rule in (f'Bash({cmd})', f'Bash({cmd} *)')]  # bare and with args
+    cmds = [f'{prefix} {cmd}' for prefix in ('sparing', f'{py} -m sparing') for cmd in READ_ONLY_SPARING]
+    cmds += [f'{prefix} {cmd}' for prefix in ('gdrlab', f'{py} -m gdrlab') for cmd in READ_ONLY_GDRLAB]
+    allow = [rule for cmd in cmds for rule in (f'Bash({cmd})', f'Bash({cmd} *)')]  # bare and with args
     allow += [f'Bash({py} -m {tool} *)' for tool in ('pytest', 'ruff', 'pyright')]
     allow += [f'Bash(git {cmd} *)' for cmd in ('status', 'diff', 'log', 'show')]
     settings: dict[str, Any] = {
@@ -78,13 +85,13 @@ def build_settings(root: Path, python: Path, *, raw_data: bool) -> dict[str, Any
             'allow': allow,
             'ask': ['Bash(git push *)', f'Bash({py} -m pip install *)', 'Bash(pip install *)'],
         },
-        'enabledPlugins': {'gdr@gdr': True},
+        'enabledPlugins': {'sparing@sparing': True},
     }
     if raw_data or (root / 'data' / 'raw').is_dir():
         settings['permissions']['deny'] = ['Edit(./data/raw/**)', 'Write(./data/raw/**)']
-    marketplace = _gdr_marketplace()
+    marketplace = _sparing_marketplace()
     if marketplace is not None:
-        settings['extraKnownMarketplaces'] = {'gdr': {'source': {'source': 'directory', 'path': _posix(marketplace)}}}
+        settings['extraKnownMarketplaces'] = {'sparing': {'source': {'source': 'directory', 'path': _posix(marketplace)}}}
     return settings
 
 
@@ -111,6 +118,7 @@ def scaffold_claude(
     if profile not in PROFILE_RULES:
         raise ValueError(f'Unknown profile {profile!r}; choose from {sorted(PROFILE_RULES)}')
     root = root.resolve()
+    root.mkdir(parents=True, exist_ok=True)
     py = (python or Path(sys.executable)).resolve()
     results: list[tuple[str, str]] = []
     claude_md = Template(_template('CLAUDE.md.tmpl')).safe_substitute(  # .tmpl: a CLAUDE.md here would load as context
@@ -121,6 +129,8 @@ def scaffold_claude(
     _write(root / '.claude' / 'settings.json', json.dumps(settings, indent=2) + '\n', force=force, results=results, root=root)
     for rule in PROFILE_RULES[profile]:
         _write(root / '.claude' / 'rules' / rule, _template(f'rules/{rule}'), force=force, results=results, root=root)
+    for agent in PROFILE_AGENTS.get(profile, ()):
+        _write(root / '.claude' / 'agents' / agent, _template(f'agents/{agent}'), force=force, results=results, root=root)
     gitignore = root / '.gitignore'
     lines = gitignore.read_text(encoding='utf-8').splitlines() if gitignore.exists() else []
     if '.claude/settings.local.json' not in lines:

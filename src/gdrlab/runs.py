@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 from typing import Annotated, Any
 
-from gdr.core.paths import find_project_root, latest_run_dir, list_runs, load_manifest
-from gdr.core.repro import git_metadata
+from gdrlab.core.paths import find_project_root, latest_run_dir, list_runs, load_manifest
+from gdrlab.core.repro import git_metadata
 
 
 def _is_pid_alive(pid: int) -> bool:

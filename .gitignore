@@ -1,5 +1,3 @@
-
-
 # Python bytecode
 __pycache__/
 *.py[cod]
@@ -11,22 +9,31 @@ __pycache__/
 build/
 dist/
 
-# Virtual environments
+# Virtual environments and secrets
 .venv/
 venv/
 env/
-.vscode/
+.env
 
-# Local demo/test run outputs
+# Editors
+.vscode/
+.idea/
+
+# Run outputs (gdrlab writes outputs/<name>/<run_id>/)
 outputs/
-/examples/
-trash/
+
 # Test & linter caches
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.coverage
+htmlcov/
 
 # OS files
 .DS_Store
 Thumbs.db
+
+# Claude Code: personal settings and memory; gdr's per-machine session handoff
 .claude/settings.local.json
+CLAUDE.local.md
+.claude/handoff/

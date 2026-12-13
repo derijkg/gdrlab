@@ -13,8 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from gdr.core.cli import auto_cli
-
+from gdrlab.core.cli import auto_cli
 from gdrlab.workflow import RunSession, active_session
 
 from .contracts import DomainSpec, GatePolicy
@@ -100,8 +99,9 @@ def run(
     save_valid: Annotated[bool, 'Write accepted records to valid.jsonl or valid.parquet'] = False,
     valid_format: Annotated[Literal['jsonl', 'parquet'], 'Output format for --save-valid'] = 'jsonl',
     strict_gate: Annotated[bool, 'Raise RuntimeError and exit non-zero on gate failure'] = False,
-    track: Annotated[bool, 'Record run in gdr RunSession (manifest.json, logs, latest)'] = True,
+    track: Annotated[bool, 'Record run in gdrlab RunSession (manifest.json, logs, latest)'] = True,
 ) -> None:
+    """Execute a DomainSpec audit against a dataset."""
     module, domain_spec = _load_spec_module(spec)
     records, data_label = _resolve_records(module, data, limit)
     id_fn = getattr(module, 'get_id', None)
@@ -159,6 +159,7 @@ def shadow(
     limit: Annotated[int | None, 'Limit number of compared records'] = None,
     out_file: Annotated[Path | None, 'Optional markdown output path for shadow diff'] = None,
 ) -> None:
+    """Compare record outcomes between an old and new DomainSpec."""
     old_mod, old_dom = _load_spec_module(old_spec)
     new_mod, new_dom = _load_spec_module(new_spec)
     records, _ = _resolve_records(new_mod, data, limit)
@@ -172,6 +173,7 @@ def drift(
     current: Annotated[Path, 'Current profile.json'],
     /,
 ) -> None:
+    """Compare two saved RunProfile JSON snapshots for distribution drift."""
     b = RunProfile.from_json(baseline.read_text(encoding='utf-8'))
     c = RunProfile.from_json(current.read_text(encoding='utf-8'))
     result = _sanitize_json_floats(compare_profiles(b, c))
@@ -184,6 +186,7 @@ def triage(
     reason: Annotated[str | None, 'Filter by quarantine reason (e.g. UNMATCHED, INVARIANT_FAILED)'] = None,
     limit: Annotated[int, 'Maximum clusters to display'] = 20,
 ) -> None:
+    """Summarize top failure clusters from a quarantine.jsonl file."""
     q_path = Path(quarantine_file)
     if not q_path.is_file():
         raise FileNotFoundError(f'Quarantine file not found: {q_path}')
@@ -222,6 +225,7 @@ def inspect_item(
     item_id: Annotated[str, 'record_id to inspect'],
     /,
 ) -> None:
+    """Print the full quarantine envelope for a specific record_id."""
     q_path = Path(quarantine_file)
     if not q_path.is_file():
         raise FileNotFoundError(f'Quarantine file not found: {q_path}')
